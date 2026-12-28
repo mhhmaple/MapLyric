@@ -3,11 +3,7 @@
 *.jks
 
 # Bản PC
-__pycache__/
-.venv/
-pc/cache/
-pc/offset.txt
-pc/lyrics/*.lrc
+pc/target/
 
 # Bản Android
 .gradle/

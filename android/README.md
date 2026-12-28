@@ -1,7 +1,7 @@
 # MapLyric cho Android
 
 Hiện lyric đồng bộ của bài đang phát trên Spotify / Apple Music lên trạng thái Discord.
-Viết lại từ [`lyricrpc.py`](../pc/lyricrpc.py) bằng Kotlin, không dùng thư viện ngoài.
+Viết bằng Kotlin, không dùng thư viện ngoài. Bản cho máy tính nằm ở [`pc/`](../pc).
 
 Chỉ muốn cài và dùng thì xem [hướng dẫn ở trang chính](../README.md#bản-android).
 
@@ -13,20 +13,19 @@ File APK nằm ở `app/build/outputs/apk/debug/`.
 Bản tự build được ký bằng khoá debug của máy bạn, khác với APK trong `download/`. Muốn chuyển giữa hai bản
 thì gỡ bản cũ trước, cài đặt trong app sẽ mất.
 
-## File Python cũ nằm ở đâu
+## Cấu trúc code
 
-| Bản Python | Bản Android |
+| File | Việc |
 | --- | --- |
-| hằng số đầu file | `core/Config.kt` |
-| `parse_lrc`, `merge_lyrics`, `get_current_lyric` | `core/Lrc.kt` |
-| `search_lrclib`, `score_lyric_candidate`, `search_netease` | `core/Search.kt` |
-| `get_lyrics` (file .lrc, cache) | `core/LyricsRepository.kt` |
-| nội dung `rpc.update(...)` | `core/Activities.kt` |
-| (mới) ảnh album, ảnh riêng | `core/Covers.kt`, `core/Uploads.kt`, `core/ExternalImages.kt`, màn hình `ImageActivity.kt` |
-| `now_playing`, `pick_windows_session` | `MediaWatcher.kt` |
-| `connect_discord`, pypresence | `DiscordRpc.kt` |
-| `main` | `PresenceService.kt` |
-| `offset.txt` | mục "Độ lệch lyric" trong app |
+| `core/Config.kt` | các hằng số, Client ID mặc định |
+| `core/Lrc.kt` | đọc file LRC, gộp câu, chọn câu đang hát |
+| `core/Search.kt` | tìm lyric trên LRCLIB và NetEase |
+| `core/LyricsRepository.kt` | file `.lrc` riêng và cache |
+| `core/Activities.kt` | nội dung gửi lên Discord |
+| `core/Covers.kt`, `core/Uploads.kt`, `core/ExternalImages.kt`, `ImageActivity.kt` | ảnh bìa, ảnh riêng |
+| `MediaWatcher.kt` | đọc bài đang phát |
+| `DiscordRpc.kt` | kết nối Discord |
+| `PresenceService.kt` | vòng lặp chính, chạy nền |
 
 ## Kết nối Discord
 
