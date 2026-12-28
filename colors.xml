@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#12141F</color>
+    <color name="panel">#1B1E2D</color>
+    <color name="stage">#262C4D</color>
+    <color name="ink">#ECEEF6</color>
+    <color name="ink_soft">#A0A6BF</color>
+    <color name="line">#2C3044</color>
+    <color name="accent">#FF9A6B</color>
+    <color name="ok">#6FD6A0</color>
+</resources>

@@ -1,0 +1,16 @@
+# Khoá ký app: không bao giờ đưa lên GitHub
+*.keystore
+*.jks
+
+# Bản PC
+__pycache__/
+.venv/
+pc/cache/
+pc/offset.txt
+pc/lyrics/*.lrc
+
+# Bản Android
+.gradle/
+build/
+local.properties
+.idea/

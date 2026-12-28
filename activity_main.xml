@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="32dp">
+
+        <Switch
+            android:id="@+id/enabled"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:fontFamily="sans-serif-medium"
+            android:text="@string/app_name"
+            android:textColor="@color/ink"
+            android:textSize="22sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/stage"
+            android:minHeight="360dp"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <TextView
+                android:id="@+id/song"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="@color/stage_accent"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/song_info"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/stage_soft"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/lyric_previous"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textColor="@color/stage_soft"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/lyric_now"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="12dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:textColor="@color/stage_ink"
+                    android:textSize="22sp" />
+
+                <TextView
+                    android:id="@+id/lyric_next"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textColor="@color/stage_soft"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/discord_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/stage_soft"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/connect"
+                style="@style/TextAction"
+                android:layout_width="match_parent"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/connect"
+                android:text="@string/connect"
+                android:textColor="@color/connect_ink"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/open_guide"
+                style="@style/TextAction"
+                android:text="@string/guide_title" />
+
+            <Button
+                android:id="@+id/send_test"
+                style="@style/TextAction"
+                android:text="@string/send_test" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/repair"
+            style="@style/TextAction"
+            android:text="@string/repair" />
+
+        <LinearLayout
+            android:id="@+id/setup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView style="@style/Section" android:text="@string/section_setup" />
+
+            <LinearLayout style="@style/Panel">
+
+                <LinearLayout android:id="@+id/setup_media" style="@style/Row">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView style="@style/RowTitle" android:text="@string/setup_media" />
+                        <TextView style="@style/RowHint" android:text="@string/setup_media_hint" />
+
+                        <Button
+                            android:id="@+id/media_blocked"
+                            style="@style/TextAction"
+                            android:layout_marginStart="-12dp"
+                            android:text="@string/setup_media_blocked" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/media_grant"
+                        style="@style/TextAction"
+                        android:text="@string/action_grant" />
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/setup_battery" style="@style/Row">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView style="@style/RowTitle" android:text="@string/setup_battery" />
+                        <TextView style="@style/RowHint" android:text="@string/setup_battery_hint" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/battery_allow"
+                        style="@style/TextAction"
+                        android:text="@string/action_allow" />
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/setup_discord" style="@style/Row">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView style="@style/RowTitle" android:text="@string/setup_discord" />
+                        <TextView android:id="@+id/discord_missing" style="@style/RowHint" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/discord_store"
+                        style="@style/TextAction"
+                        android:text="@string/action_open" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout style="@style/Panel" android:layout_marginTop="20dp">
+
+            <LinearLayout
+                android:id="@+id/edit_image"
+                style="@style/Row"
+                android:background="?android:attr/selectableItemBackground"
+                android:orientation="vertical">
+
+                <TextView style="@style/RowTitle" android:text="@string/image_title" />
+                <TextView android:id="@+id/image_value" style="@style/RowHint" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView style="@style/Section" android:text="@string/section_sync" />
+
+        <LinearLayout style="@style/Panel">
+
+            <LinearLayout style="@style/Row">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView style="@style/RowTitle" android:text="@string/offset_title" />
+                    <TextView android:id="@+id/offset_value" style="@style/RowHint" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/offset_later"
+                    style="@style/TextAction"
+                    android:text="@string/offset_later" />
+
+                <Button
+                    android:id="@+id/offset_earlier"
+                    style="@style/TextAction"
+                    android:text="@string/offset_earlier" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/song_tools"
+                style="@style/Row"
+                android:layout_marginStart="-12dp"
+                android:minHeight="48dp"
+                android:paddingTop="0dp">
+
+                <Button
+                    android:id="@+id/import_lrc"
+                    style="@style/TextAction"
+                    android:text="@string/import_lrc" />
+
+                <Button
+                    android:id="@+id/reload"
+                    style="@style/TextAction"
+                    android:text="@string/reload_lyrics" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView style="@style/Section" android:text="@string/section_options" />
+
+        <LinearLayout style="@style/Panel">
+
+            <Switch
+                android:id="@+id/explicit"
+                style="@style/RowTitle"
+                android:gravity="center_vertical"
+                android:minHeight="56dp"
+                android:text="@string/option_explicit" />
+
+            <Switch
+                android:id="@+id/netease"
+                style="@style/RowTitle"
+                android:gravity="center_vertical"
+                android:minHeight="56dp"
+                android:text="@string/option_netease" />
+
+            <LinearLayout
+                android:id="@+id/edit_name"
+                style="@style/Row"
+                android:background="?android:attr/selectableItemBackground"
+                android:orientation="vertical">
+
+                <TextView style="@style/RowTitle" android:text="@string/option_name" />
+                <TextView android:id="@+id/name_value" style="@style/RowHint" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/edit_client"
+                style="@style/Row"
+                android:background="?android:attr/selectableItemBackground"
+                android:orientation="vertical">
+
+                <TextView style="@style/RowTitle" android:text="@string/option_client" />
+                <TextView android:id="@+id/client_value" style="@style/RowHint" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/view_log"
+            style="@style/TextAction"
+            android:layout_marginStart="-8dp"
+            android:layout_marginTop="8dp"
+            android:text="@string/view_log" />
+    </LinearLayout>
+</ScrollView>

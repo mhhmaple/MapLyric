@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:focusableInTouchMode="true"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="32dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:fontFamily="sans-serif-medium"
+            android:text="@string/image_title"
+            android:textColor="@color/ink"
+            android:textSize="24sp" />
+
+        <ImageView
+            android:id="@+id/preview"
+            android:layout_width="160dp"
+            android:layout_height="160dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/image_frame"
+            android:contentDescription="@string/image_title"
+            android:scaleType="centerCrop" />
+
+        <TextView
+            android:id="@+id/preview_note"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_horizontal"
+            android:textColor="@color/ink_soft"
+            android:textSize="14sp" />
+
+        <TextView style="@style/Section" android:text="@string/image_large" />
+
+        <LinearLayout style="@style/Panel">
+
+            <RadioButton
+                android:id="@+id/mode_cover"
+                style="@style/RowTitle"
+                android:minHeight="48dp"
+                android:text="@string/image_cover" />
+            <TextView
+                style="@style/RowHint"
+                android:layout_marginStart="32dp"
+                android:layout_marginBottom="12dp"
+                android:text="@string/image_cover_hint" />
+
+            <RadioButton
+                android:id="@+id/mode_asset"
+                style="@style/RowTitle"
+                android:minHeight="48dp"
+                android:text="@string/image_asset" />
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/assets"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+            <TextView android:id="@+id/assets_note" style="@style/RowHint" />
+            <TextView style="@style/RowHint" android:text="@string/image_asset_hint" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="-12dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/open_portal"
+                    style="@style/TextAction"
+                    android:text="@string/image_portal" />
+
+                <Button
+                    android:id="@+id/reload_assets"
+                    style="@style/TextAction"
+                    android:text="@string/image_reload" />
+            </LinearLayout>
+
+            <RadioButton
+                android:id="@+id/mode_url"
+                style="@style/RowTitle"
+                android:minHeight="48dp"
+                android:text="@string/image_url" />
+            <Button
+                android:id="@+id/pick_image"
+                style="@style/TextAction"
+                android:layout_marginStart="-12dp"
+                android:text="@string/image_pick" />
+
+            <Button
+                android:id="@+id/next_route"
+                style="@style/TextAction"
+                android:layout_marginStart="-12dp"
+                android:text="@string/image_next_route" />
+
+            <EditText
+                android:id="@+id/url"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="https://"
+                android:inputType="textUri"
+                android:minHeight="48dp"
+                android:textColor="@color/ink"
+                android:textSize="16sp" />
+            <TextView android:id="@+id/url_note" style="@style/RowHint" android:text="@string/image_url_hint" />
+            <Button
+                android:id="@+id/use_url"
+                style="@style/TextAction"
+                android:layout_marginStart="-12dp"
+                android:text="@string/image_url_use" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Panel" android:layout_marginTop="12dp">
+
+            <Switch
+                android:id="@+id/source_icon"
+                style="@style/RowTitle"
+                android:gravity="center_vertical"
+                android:minHeight="56dp"
+                android:text="@string/image_icon" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
