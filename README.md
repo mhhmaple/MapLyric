@@ -14,7 +14,7 @@ Có hai bản, dùng bản nào cũng được:
 | | Chạy trên | Tải |
 | --- | --- | --- |
 | **PC** (Rust) | Windows, macOS | [Tải mã nguồn (.zip)](../../archive/refs/heads/main.zip), rồi xem [hướng dẫn PC](#bản-pc) |
-| **Android** (Kotlin) | Android 8 trở lên | [**Tải MapLyric.apk**](../../MapLyric/releases/tag/Android) (bản 1.5.1), rồi xem [hướng dẫn Android](#bản-android) |
+| **Android** (Kotlin) | Android 8 trở lên | [**Tải MapLyric.apk**](https://github.com/mhhmaple/MapLyric/releases/tag/Android) (bản 1.5.1), rồi xem [hướng dẫn Android](#bản-android) |
 
 MapLyric không cần mật khẩu hay token Discord. Nó nói chuyện với app Discord đang mở trên cùng máy.
 
@@ -122,7 +122,7 @@ Cả hai cách đều xoá luôn cài đặt và file `.lrc` của bạn.
 
 ### Cài đặt
 
-1. Trên điện thoại, tải [**MapLyric.apk**](../../raw/main/download/MapLyric.apk) rồi mở file để cài. Nếu máy hỏi, cho phép trình duyệt cài ứng dụng không rõ nguồn gốc. Play Protect có thể cảnh báo vì app không đến từ CH Play.
+1. Trên điện thoại, mở [**trang tải bản Android**](https://github.com/mhhmaple/MapLyric/releases/tag/Android), bấm **MapLyric.apk** ở mục **Assets**, tải xong thì mở file để cài. Nếu máy hỏi, cho phép trình duyệt cài ứng dụng không rõ nguồn gốc. Play Protect có thể cảnh báo vì app không đến từ CH Play.
 2. Mở MapLyric và gạt công tắc trên cùng.
 3. Ở mục **Đọc bài đang phát**, bấm **Cấp quyền**. Android gọi quyền này là "truy cập thông báo". MapLyric chỉ dùng nó để biết bài đang phát, không đọc nội dung thông báo.
 4. Ở mục **Chạy khi tắt màn hình**, bấm **Cho phép**.
@@ -198,7 +198,6 @@ Theo thứ tự: file `.lrc` của bạn, bản đã lưu trên máy, rồi [LRC
 ```
 pc/         bản Windows và macOS, viết bằng Rust
 android/    bản Android, viết bằng Kotlin, cách build ở android/README.md
-download/   file APK cài sẵn
 ```
 
 MapLyric là dự án cá nhân, không liên quan đến Discord, Spotify hay Apple.
