@@ -14,7 +14,7 @@ Có hai bản, dùng bản nào cũng được:
 | | Chạy trên | Tải |
 | --- | --- | --- |
 | **PC** (Rust) | Windows, macOS | [Tải mã nguồn (.zip)](../../archive/refs/heads/main.zip), rồi xem [hướng dẫn PC](#bản-pc) |
-| **Android** (Kotlin) | Android 8 trở lên | [**Tải MapLyric.apk**](../../raw/main/download/MapLyric.apk) (bản 1.5.1), rồi xem [hướng dẫn Android](#bản-android) |
+| **Android** (Kotlin) | Android 8 trở lên | [**Tải MapLyric.apk**](../../MapLyric/releases/tag/Android) (bản 1.5.1), rồi xem [hướng dẫn Android](#bản-android) |
 
 MapLyric không cần mật khẩu hay token Discord. Nó nói chuyện với app Discord đang mở trên cùng máy.
 
