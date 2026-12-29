@@ -1,5 +1,5 @@
-# MapLyric
 **Tiếng Việt** | [English](README.en.md)
+# MapLyric
 Hiện lyric của bài bạn đang nghe lên trạng thái Discord, chạy theo nhạc từng câu.
 
 ```
