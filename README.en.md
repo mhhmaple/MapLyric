@@ -58,7 +58,34 @@ The first build takes a few minutes. When it finishes, you'll see a message sayi
 **On macOS**, if you're asked for permission to control Spotify or Music, click **OK**. By default only these two apps are read. To read browsers and other apps too, install [media-control](https://github.com/ungive/media-control):
 
 ```bash
+brew tap ungive/media-control
 brew install media-control
+```
+
+### macOS step by step
+
+1. Open Terminal and install the tools (first time only):
+
+   ```bash
+   xcode-select --install
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+   ```
+
+   When the Rust installer asks, press Enter for the defaults. Then close Terminal and open it again.
+2. [Download the source code](../../archive/refs/heads/main.zip) and unzip it.
+3. Open `pc/src/main.rs` in TextEdit, paste your Application ID into `CLIENT_ID` and save.
+4. In Terminal, type `cd ` (with a space), drag the `pc` folder into the window, press Enter, then run:
+
+   ```bash
+   sh install.sh
+   ```
+
+5. Open the Discord app and play some music. If macOS asks for permission to control Music or Spotify, click **OK**.
+
+The macOS version has no menu bar icon. To change your name or image, open the settings folder and create `name.txt` or `image.txt`:
+
+```bash
+open ~/Library/Application\ Support/MapLyric
 ```
 
 ### Usage
