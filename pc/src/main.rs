@@ -1,9 +1,10 @@
-// VI: Windows chạy ngầm, không mở cửa sổ console.
-// EN: Run in the background on Windows without opening a console window.
+// Windows: run in the background without a console window
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-// VI: Thư viện giao tiếp Discord Rich Presence qua IPC.
-// EN: Discord Rich Presence IPC client library.
+#[cfg(target_os = "macos")]
+mod mac_tray;
+mod ui;
+
 use discord_rich_presence::{activity::*, DiscordIpc, DiscordIpcClient};
 use regex::Regex;
 use serde_json::Value;
@@ -15,23 +16,15 @@ use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs};
 
-// VI: Điền Application ID của ứng dụng Discord tại đây trước khi chạy.
-// EN: Set your Discord application's Application ID here before running.
-const CLIENT_ID: &str = "";
-const LEAD: f64 = 1.5; // VI: Gửi lyric sớm bao nhiêu giây.
-// EN: How many seconds early to publish the lyric.
+const CLIENT_ID: &str = "PUT YOUR APPLICATION ID HERE";
+const LEAD: f64 = 1.5; // how many seconds early each lyric is sent
 const MERGE_GAP: f64 = 4.0;
 const INTERLUDE_GAP: f64 = 11.0;
 const INTERLUDE_AFTER: f64 = 6.0;
-const INSTRUMENTAL: &str = "🎵🎶🎵🎶";
+const INSTRUMENTAL: &str = "🎵";
+const CACHE_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 3600); // cached lyrics older than this are deleted
+const POLL: Duration = Duration::from_secs(2); // how often the player is polled; the position is estimated in between
 
-const CACHE_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 3600); // VI: Cache cũ hơn thời hạn này sẽ bị xóa.
-// EN: Cache files older than this limit are removed.
-const POLL: Duration = Duration::from_secs(2); // VI: Poll ứng dụng nhạc; vị trí phát được tự ước tính giữa hai lần poll.
-// EN: Poll the music app; playback position is estimated between polls.
-
-// VI: Thông tin bài hát và mốc thời gian lấy được từ trình phát media.
-// EN: Track metadata and playback timing read from the media player.
 struct Track {
     title: String,
     artist: String,
@@ -42,8 +35,6 @@ struct Track {
 }
 
 #[cfg(windows)]
-// VI: Thư mục lưu cấu hình, lyric cục bộ và cache.
-// EN: Directory used for settings, local lyrics, and cache files.
 fn data_dir() -> PathBuf {
     PathBuf::from(env::var("APPDATA").unwrap_or_else(|_| ".".into())).join("MapLyric")
 }
@@ -54,15 +45,14 @@ fn data_dir() -> PathBuf {
     PathBuf::from(home).join("Library/Application Support/MapLyric")
 }
 
-/// VI: Tên hiển thị dựa trên ID của ứng dụng đang phát.
-/// EN: Return a display name based on the playing app's identifier.
+/// Display name for the id of the playing app.
 fn source_name(app: &str) -> &'static str {
     let app = app.to_lowercase();
     let known: [(&[&str], &'static str); 7] = [
         (&["esound"], "eSound"),
         (&["spotify"], "Spotify"),
         (&["applemusic", "com.apple.music"], "Apple Music"),
-        (&["chrome", "msedge", "firefox", "safari", "brave", "opera", "browser"], "trình duyệt"),
+        (&["chrome", "msedge", "firefox", "safari", "brave", "opera", "browser"], "browser"),
         (&["vlc"], "VLC"),
         (&["foobar"], "foobar2000"),
         (&["tidal"], "TIDAL"),
@@ -70,11 +60,10 @@ fn source_name(app: &str) -> &'static str {
     known
         .iter()
         .find(|(keys, _)| keys.iter().any(|k| app.contains(k)))
-        .map_or("máy tính", |(_, name)| *name)
+        .map_or("computer", |(_, name)| *name)
 }
 
-/// VI: `ignore.txt`: mỗi dòng là một phần ID ứng dụng cần bỏ qua (ví dụ: `chrome`).
-/// EN: `ignore.txt`: each line is an app ID fragment to ignore (for example, `chrome`).
+/// ignore.txt: one app id fragment per line, e.g. chrome.
 fn ignored(app: &str) -> bool {
     let app = app.to_lowercase();
     fs::read_to_string(data_dir().join("ignore.txt"))
@@ -115,16 +104,14 @@ fn now_playing() -> Option<Track> {
             continue;
         }
         let mut artist = media.Artist().ok()?.to_string();
-        // VI: Apple Music trên Windows có thể ghi theo dạng "Nghệ sĩ — Album".
-        // EN: Apple Music on Windows may return the value as "Artist — Album".
+        // Apple Music on Windows reports "Artist — Album"
         if let Some((name, _)) = artist.split_once(" — ") {
             artist = name.to_string();
         }
         let timeline = session.GetTimelineProperties().ok()?;
         let seconds = |ticks: i64| ticks as f64 / 1e7;
         let mut position = seconds(timeline.Position().ok()?.Duration);
-        // VI: Windows không cập nhật playback position liên tục, nên cộng thêm thời gian đã trôi qua.
-        // EN: Windows does not update playback position continuously, so add the elapsed time.
+        // Windows updates the position irregularly, so add the elapsed time
         let updated = seconds(timeline.LastUpdatedTime().ok()?.UniversalTime) - 11_644_473_600.0;
         let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs_f64();
         if updated > 0.0 {
@@ -136,8 +123,7 @@ fn now_playing() -> Option<Track> {
     None
 }
 
-/// VI: Đọc thông tin media qua `media-control` (cài bằng Homebrew). `None` nghĩa là chưa tìm thấy công cụ.
-/// EN: Read media information through `media-control` (installed with Homebrew). `None` means the tool was not found.
+/// Reads any player through `media-control` (brew). None = not installed.
 #[cfg(not(windows))]
 fn media_control() -> Option<Option<Track>> {
     let tool = ["/opt/homebrew/bin/media-control", "/usr/local/bin/media-control"]
@@ -169,8 +155,7 @@ fn now_playing() -> Option<Track> {
         return result;
     }
     for (app, source) in [("Spotify", "Spotify"), ("Music", "Apple Music")] {
-        // VI: Chỉ truy vấn ứng dụng đang mở để AppleScript không tự khởi chạy ứng dụng.
-        // EN: Query only an already-running app so AppleScript does not launch it.
+        // only ask running apps so AppleScript does not launch them
         let running = Command::new("pgrep").args(["-x", app]).output();
         if !running.map(|o| o.status.success()).unwrap_or(false) {
             continue;
@@ -209,8 +194,6 @@ fn now_playing() -> Option<Track> {
     None
 }
 
-// VI: Phân tích timestamp LRC, gộp câu gần nhau và chèn mốc nhạc dạo.
-// EN: Parse LRC timestamps, merge nearby lines, and insert instrumental markers.
 fn parse_lrc(synced: &str) -> Vec<(f64, String)> {
     let re = Regex::new(r"\[(\d+):(\d+(?:\.\d+)?)\](.*)").unwrap();
     let mut lines: Vec<(f64, String)> = re
@@ -222,8 +205,7 @@ fn parse_lrc(synced: &str) -> Vec<(f64, String)> {
         .collect();
     lines.sort_by(|a, b| a.0.total_cmp(&b.0));
 
-    // VI: Chèn mốc nhạc dạo, sau đó gộp các câu lyric có timestamp gần nhau.
-    // EN: Insert instrumental-break markers, then merge lyric lines with nearby timestamps.
+    // insert interludes and merge lines that are close together
     let mut groups: Vec<(f64, String)> = Vec::new();
     for (i, (time, text)) in lines.iter().enumerate() {
         match groups.last_mut() {
@@ -244,8 +226,7 @@ fn parse_lrc(synced: &str) -> Vec<(f64, String)> {
         }
     }
 
-    // VI: Bỏ các mốc dòng trống quá ngắn vì chúng tiêu tốn lượt cập nhật Discord.
-    // EN: Remove very short blank markers because they consume Discord update slots.
+    // drop very short blank lines because each one uses a rate limit slot
     let mut kept: Vec<(f64, String)> = Vec::new();
     for (i, (time, text)) in groups.iter().enumerate() {
         if text.is_empty() {
@@ -261,16 +242,14 @@ fn parse_lrc(synced: &str) -> Vec<(f64, String)> {
     kept
 }
 
-/// VI: Chọn kết quả LRCLIB: ưu tiên khớp thời lượng, sau đó ưu tiên lyric ít bị che.
-/// EN: Select an LRCLIB result by preferring duration matches, then less-censored lyrics.
+/// Picks an LRCLIB result: closest duration first, then least censored.
 fn search_lrclib(title: &str, artist: &str, duration: f64, strict: bool) -> Option<String> {
     let censored = Regex::new(r"\*{2,}|[A-Za-z]\*+").unwrap();
     let extra = Regex::new(r"(?i)\s*([\(\[](feat|ft|clean|radio edit|explicit|remaster|official|mv|m/v|lyric|audio)[^\)\]]*[\)\]]|-\s*(clean|radio edit|explicit|remaster).*$)").unwrap();
     let clean_title = extra.replace_all(title, "").to_string();
     let main_artist = artist.split([',', '&']).next().unwrap_or(artist).trim();
     let main_artist = main_artist.trim_end_matches(" - Topic");
-    // VI: Tiêu đề YouTube thường đã chứa tên nghệ sĩ.
-    // EN: YouTube titles often already contain the artist name.
+    // YouTube titles usually include the artist already
     let query = if strict && clean_title.contains(" - ") {
         clean_title.clone()
     } else {
@@ -308,19 +287,16 @@ fn search_lrclib(title: &str, artist: &str, duration: f64, strict: bool) -> Opti
     None
 }
 
-/// VI: Thứ tự ưu tiên: file `lyrics/*.lrc` của người dùng, cache, rồi LRCLIB.
-/// EN: Lookup order: user `lyrics/*.lrc` files, cache, then LRCLIB.
+/// Order: your lyrics/*.lrc, the cache, then LRCLIB.
 fn get_lyrics(t: &Track) -> Vec<(f64, String)> {
-    // VI: Bỏ qua nội dung dài hơn 15 phút vì thường không phải một bài hát.
-    // EN: Ignore media longer than 15 minutes because it is usually not a song.
+    // anything longer than 15 minutes is not a song
     if t.duration > 900.0 {
         return Vec::new();
     }
     let name: String = format!("{} - {}", t.title, t.artist)
         .chars()
         .map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c })
-        .take(60) // VI: Giới hạn độ dài tên file để tránh vượt giới hạn tên file trên macOS.
-    // EN: Limit the filename length to avoid exceeding macOS filename limits.
+        .take(60) // macOS file names are limited to 255 bytes
         .collect();
     let local = data_dir().join("lyrics").join(format!("{name}.lrc"));
     let cache = data_dir().join("cache").join(format!("{name} {}.lrc", t.duration.round()));
@@ -346,8 +322,7 @@ fn clean_cache() {
     }
 }
 
-/// VI: Tên hiển thị trên Discord; file được đọc lại thường xuyên nên thay đổi có hiệu lực ngay.
-/// EN: The display name shown on Discord; the file is reread frequently, so edits apply immediately.
+/// Name shown on Discord, re-read continuously so edits apply at once.
 fn read_name() -> String {
     let name: String = fs::read_to_string(data_dir().join("name.txt"))
         .unwrap_or_default()
@@ -359,16 +334,31 @@ fn read_name() -> String {
         .chars()
         .take(32)
         .collect();
-    if name.is_empty() { "Mình".into() } else { name }
+    if name.is_empty() { tr("Mình", "Me").into() } else { name }
 }
 
-/// VI: `image.txt`: URL ảnh HTTPS (PNG/JPG/GIF) hoặc tên asset Discord. Để trống sẽ dùng `logo`.
-/// EN: `image.txt`: an HTTPS image URL (PNG/JPG/GIF) or a Discord asset name. Defaults to `logo` when empty.
+/// lang.txt: "vi" (default) or "en".
+fn english() -> bool {
+    fs::read_to_string(data_dir().join("lang.txt")).is_ok_and(|s| s.trim() == "en")
+}
+
+fn tr(vi: &'static str, en: &'static str) -> &'static str {
+    if english() { en } else { vi }
+}
+
+fn source_label(source: &'static str) -> &'static str {
+    match source {
+        "browser" => tr("trình duyệt", "browser"),
+        "computer" => tr("máy tính", "computer"),
+        other => other,
+    }
+}
+
+/// image.txt: an https image link (png, jpg, gif) or an asset name. Empty means "logo".
 fn read_image() -> String {
     let text = fs::read_to_string(data_dir().join("image.txt")).unwrap_or_default();
     let image = text.trim_start_matches('\u{feff}').lines().next().unwrap_or("").trim();
-    // VI: Discord chỉ nhận tối đa 256 ký tự cho trường ảnh.
-    // EN: Discord accepts up to 256 characters for the image field.
+    // Discord accepts at most 256 characters for an image
     if image.is_empty() || image.len() > 256 { "logo".into() } else { image.to_string() }
 }
 
@@ -387,8 +377,6 @@ fn clip(text: &str) -> String {
     s
 }
 
-// VI: Tạo và gửi Discord Activity cho bài hát/lyric hiện tại.
-// EN: Build and publish the Discord Activity for the current track and lyric.
 fn send(rpc: &mut DiscordIpcClient, t: &Track, position: f64, line: &str, synced: bool, name: &str, image: &str) -> bool {
     let song = clip(&format!("{} - {}", t.title, t.artist));
     let (details, state) = if line.is_empty() {
@@ -404,8 +392,9 @@ fn send(rpc: &mut DiscordIpcClient, t: &Track, position: f64, line: &str, synced
         _ => (format!("https://music.youtube.com/search?q={query}"), None),
     };
     let url: String = url.chars().take(512).collect();
-    let hover = clip(&format!("{name} đang nghe trên {}", t.source));
-    let label = format!("Listening to {}", t.source);
+    let place = source_label(t.source);
+    let hover = clip(&format!("{name} {} {place}", tr("đang nghe trên", "is listening on")));
+    let label = format!("Listening to {place}");
     let start = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64
         - position as i64;
 
@@ -429,11 +418,30 @@ fn send(rpc: &mut DiscordIpcClient, t: &Track, position: f64, line: &str, synced
 
 #[cfg(not(windows))]
 fn main() {
+    let show = env::args().any(|a| a == "--ui");
+    if !ui::start() {
+        ui::open_browser();
+        return;
+    }
+    if show {
+        ui::open_browser();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::thread::spawn(run);
+        mac_tray::run();
+    }
+    #[cfg(not(target_os = "macos"))]
     run();
 }
 
-/// VI: Windows dùng icon khay hệ thống; vòng lặp cập nhật Rich Presence chạy trên luồng riêng.
-/// EN: Windows uses a system-tray icon; the Rich Presence loop runs on a separate thread.
+fn client_id() -> String {
+    let id = fs::read_to_string(data_dir().join("client_id.txt")).unwrap_or_default();
+    let id = id.trim();
+    if id.is_empty() { CLIENT_ID.into() } else { id.into() }
+}
+
+/// Windows: tray icon, with the lyric loop on its own thread.
 #[cfg(windows)]
 fn main() {
     use tray_icon::menu::{Menu, MenuEvent, MenuItem};
@@ -445,24 +453,31 @@ fn main() {
     let open_notepad = |path: &PathBuf| {
         let _ = std::process::Command::new("notepad").arg(path).spawn();
     };
-    // VI: Lần chạy đầu tiên, tạo file tên mặc định và mở Notepad để người dùng chỉnh sửa.
-    // EN: On first launch, create the default name file and open it in Notepad for editing.
+    // first run: ask for a name
     if !name_file.exists() {
-        let _ = fs::write(&name_file, "Mình");
+        let _ = fs::write(&name_file, tr("Mình", "Me"));
         open_notepad(&name_file);
     }
     let image_file = data_dir().join("image.txt");
+    // if another copy is running, only open the settings page
+    if !ui::start() {
+        ui::open_browser();
+        return;
+    }
+    if env::args().any(|a| a == "--ui") {
+        ui::open_browser();
+    }
     std::thread::spawn(run);
 
-    let rename = MenuItem::new("Đổi tên", true, None);
-    let picture = MenuItem::new("Đổi ảnh (dán link)", true, None);
-    let folder = MenuItem::new("Mở thư mục cài đặt", true, None);
-    let quit = MenuItem::new("Thoát", true, None);
+    let settings = MenuItem::new("Cài đặt / Settings", true, None);
+    let rename = MenuItem::new("Đổi tên / Change name", true, None);
+    let picture = MenuItem::new("Đổi ảnh / Change image", true, None);
+    let folder = MenuItem::new("Mở thư mục / Open folder", true, None);
+    let quit = MenuItem::new("Thoát / Quit", true, None);
     let menu = Menu::new();
-    menu.append_items(&[&rename, &picture, &folder, &quit]).expect("menu");
+    menu.append_items(&[&settings, &rename, &picture, &folder, &quit]).expect("menu");
 
-    // VI: Tạo icon khay hệ thống hình tròn màu hồng.
-    // EN: Create a pink circular system-tray icon.
+    // icon: a pink circle
     let mut pixels = Vec::with_capacity(32 * 32 * 4);
     for y in 0..32i32 {
         for x in 0..32i32 {
@@ -484,7 +499,9 @@ fn main() {
             DispatchMessageW(&message);
         }
         while let Ok(event) = MenuEvent::receiver().try_recv() {
-            if event.id == rename.id() {
+            if event.id == settings.id() {
+                ui::open_browser();
+            } else if event.id == rename.id() {
                 open_notepad(&name_file);
             } else if event.id == picture.id() {
                 if !image_file.exists() {
@@ -494,21 +511,20 @@ fn main() {
             } else if event.id == folder.id() {
                 let _ = std::process::Command::new("explorer").arg(data_dir()).spawn();
             } else if event.id == quit.id() {
-                return; // tiến trình thoát, Discord tự xóa activity
+                return; // the process exits and Discord clears the activity
             }
         }
     }
 }
 
-// VI: Vòng lặp chính: kết nối Discord, theo dõi bài hát và cập nhật lyric.
-// EN: Main loop: connect to Discord, monitor playback, and update lyrics.
 fn run() {
     for folder in ["lyrics", "cache"] {
         let _ = fs::create_dir_all(data_dir().join(folder));
     }
     clean_cache();
     let mut cleaned = Instant::now();
-    let mut rpc = DiscordIpcClient::new(CLIENT_ID);
+    let mut id = client_id();
+    let mut rpc = DiscordIpcClient::new(&id);
     let mut connected = false;
     let mut track: Option<Track> = None;
     let mut song = String::new();
@@ -523,9 +539,23 @@ fn run() {
             clean_cache();
             cleaned = Instant::now();
         }
+        if id != client_id() {
+            let _ = rpc.close();
+            id = client_id();
+            rpc = DiscordIpcClient::new(&id);
+            connected = false;
+        }
+        if ui::paused() {
+            if shown.take().is_some() {
+                connected = rpc.clear_activity().is_ok();
+            }
+            ui::set_status(tr("Đang tạm tắt.", "Paused."));
+            continue;
+        }
         if !connected {
             connected = rpc.connect().is_ok();
             if !connected {
+                ui::set_status(tr("Đang chờ Discord...", "Waiting for Discord..."));
                 sleep(Duration::from_secs(5));
                 continue;
             }
@@ -536,6 +566,7 @@ fn run() {
             polled = Some(Instant::now());
         }
         let Some(t) = &track else {
+            ui::set_status(tr("Đã kết nối. Chưa có nhạc đang phát.", "Connected. Nothing is playing."));
             if shown.take().is_some() {
                 connected = rpc.clear_activity().is_ok();
             }
@@ -543,11 +574,12 @@ fn run() {
             continue;
         };
 
+        ui::set_status(&format!("{}: {} - {} ({})", tr("Đang phát", "Playing"), t.title, t.artist, source_label(t.source)));
         let key = format!("{}\n{}", t.title, t.artist);
         if key != song {
             song = key;
             lyrics = get_lyrics(t);
-            polled = None; // tải xong thì đọc lại vị trí
+            polled = None; // read the position again after downloading
             continue;
         }
 
@@ -556,10 +588,9 @@ fn run() {
         let line = lyrics.iter().take_while(|l| l.0 <= target).last().map_or("", |l| l.1.as_str());
         let name = read_name();
         let image = read_image();
-        let next = format!("{song}\n{line}\n{name}\n{image}");
+        let next = format!("{song}\n{line}\n{name}\n{image}\n{}", english());
 
-        // VI: Giới hạn tối đa 5 lần cập nhật trong 20 giây, mỗi lần cách nhau ít nhất 1,5 giây.
-        // EN: Allow at most 5 updates per 20 seconds, with at least 1.5 seconds between updates.
+        // at most 5 updates per 20 seconds, at least 1.5 seconds apart
         while sent.front().is_some_and(|s| s.elapsed() >= Duration::from_secs(20)) {
             sent.pop_front();
         }
@@ -573,8 +604,6 @@ fn run() {
     }
 }
 
-// VI: Kiểm thử quy tắc gộp lyric và chèn mốc nhạc dạo.
-// EN: Tests for lyric grouping and instrumental-marker insertion.
 #[cfg(test)]
 mod tests {
     #[test]

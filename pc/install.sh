@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build và cài MapLyric chạy nền, tự mở khi đăng nhập
+# Build MapLyric, run it in the background and start it at login
 set -e
 cd "$(dirname "$0")"
 cargo build --release
@@ -15,8 +15,17 @@ cat > "$PLIST" <<XML
   <key>Label</key><string>com.maple.maplyric</string>
   <key>ProgramArguments</key><array><string>$DIR/maplyric</string></array>
   <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
 </dict></plist>
 XML
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-echo "Đã cài. MapLyric đang chạy nền."
+mkdir -p "$HOME/Applications"
+cat > "$HOME/Applications/MapLyric.command" <<CMD
+#!/bin/sh
+launchctl kickstart "gui/$(id -u)/com.maple.maplyric"
+sleep 1
+open http://127.0.0.1:47653
+CMD
+chmod +x "$HOME/Applications/MapLyric.command"
+open "$HOME/Applications/MapLyric.command"
+echo "Đã cài, MapLyric đang chạy nền. / Installed, MapLyric is running in the background."

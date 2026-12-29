@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MapLyric</title>
+<style>
+:root{color-scheme:light dark;--bg:#fbf5f7;--card:#fff;--text:#2a1f25;--line:#e6d6dd;--pink:#d6457a}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1418;--card:#261c22;--text:#f3e9ee;--line:#43323b}}
+body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:24px 16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+label{display:block;margin:12px 0 4px;font-weight:600}
+input,textarea,select{box-sizing:border-box;width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--pink)}
+button{width:100%;padding:11px;border:0;border-radius:9px;background:var(--pink);color:#fff;font:600 15px system-ui;cursor:pointer;margin-top:14px}
+#quit{background:none;color:var(--text);border:1px solid var(--line)}
+small{opacity:.7}button:disabled{opacity:.5;cursor:default}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>MapLyric</h1>
+<label for="lang">Ngôn ngữ / Language</label><select id="lang"><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
+<section><div class="row"><b>Hiện lên Discord</b><input type="checkbox" id="enabled"></div><small id="status"></small></section>
+<section>
+<label for="name">Tên của bạn</label><input id="name" maxlength="32" placeholder="Mình">
+<label for="image">Ảnh lớn (link https hoặc tên asset)</label><input id="image" maxlength="256" placeholder="logo">
+<img id="preview" alt="Xem trước ảnh" referrerpolicy="no-referrer" hidden style="display:block;max-width:140px;max-height:140px;margin-top:8px;border-radius:10px">
+<small id="imageNote"></small>
+<label for="offset">Độ lệch lyric (giây, số dương là sớm hơn)</label><input id="offset" type="number" step="0.5" placeholder="0">
+<label for="ignore">App không muốn hiện (mỗi dòng một tên)</label><textarea id="ignore" rows="3" placeholder="chrome"></textarea>
+<label for="client_id">Discord Application ID (để trống nếu dùng mặc định)</label><input id="client_id" inputmode="numeric">
+<button id="save">Lưu</button>
+</section>
+<button id="quit">Thoát MapLyric</button>
+</main><script>
+const $=id=>document.getElementById(id);
+const fields=['name','image','offset','ignore','client_id','lang'];
+const EN={'Hiện lên Discord':'Show on Discord','Tên của bạn':'Your name','Ảnh lớn (link https hoặc tên asset)':'Large image (https link or asset name)',
+'Độ lệch lyric (giây, số dương là sớm hơn)':'Lyric offset (seconds, positive is earlier)','App không muốn hiện (mỗi dòng một tên)':'Apps to hide (one per line)',
+'Discord Application ID (để trống nếu dùng mặc định)':'Discord Application ID (empty for the default)','Lưu':'Save','Đã lưu':'Saved','Thoát MapLyric':'Quit MapLyric',
+'Đây là tên asset, không xem trước được.':'This is an asset name, so there is no preview.','Lỗi: link phải bắt đầu bằng https://. Vui lòng dùng link khác.':'Error: the link must start with https://. Please use another link.',
+'Đang tải ảnh...':'Loading image...','Ảnh dùng được.':'The image works.','Lỗi: không hiện được ảnh. Vui lòng dùng link khác.':'Error: the image cannot be shown. Please use another link.',
+'MapLyric đang tắt.':'MapLyric is not running.','MapLyric đã thoát.':'MapLyric has quit.','Mình':'Me'};
+const t=vi=>$('lang').value==='en'?EN[vi]||vi:vi;
+const labels=[...document.querySelectorAll('section b,label:not([for=lang]),button')].map(el=>[el,el.textContent]);
+function translate(){
+  labels.forEach(([el,vi])=>el.textContent=t(vi));
+  document.documentElement.lang=$('lang').value;$('name').placeholder=t('Mình');
+}
+const post=data=>fetch('/api',{method:'POST',headers:{'X-MapLyric':'1'},body:JSON.stringify(data)});
+let imageOk=true,imageTimer;
+function checkImage(){
+  const v=$('image').value.trim(),img=$('preview'),note=$('imageNote');
+  const fail=text=>{imageOk=false;img.hidden=true;note.textContent=text;$('save').disabled=true;};
+  const pass=text=>{imageOk=true;note.textContent=text;$('save').disabled=false;};
+  img.onload=img.onerror=null;img.hidden=true;
+  if(!v) return pass('');
+  if(!v.includes('/')&&!v.includes(':')) return pass(t('Đây là tên asset, không xem trước được.'));
+  if(!v.startsWith('https://')) return fail(t('Lỗi: link phải bắt đầu bằng https://. Vui lòng dùng link khác.'));
+  imageOk=false;$('save').disabled=true;note.textContent=t('Đang tải ảnh...');
+  img.onload=()=>{img.hidden=false;pass(t('Ảnh dùng được.'));};
+  img.onerror=()=>fail(t('Lỗi: không hiện được ảnh. Vui lòng dùng link khác.'));
+  img.src=v;
+}
+$('image').oninput=()=>{imageOk=false;$('save').disabled=true;clearTimeout(imageTimer);imageTimer=setTimeout(checkImage,400);};
+async function load(all){
+  try{
+    const s=await (await fetch('/api')).json();
+    $('enabled').checked=s.enabled;
+    $('status').textContent=s.status;
+    if(all){fields.forEach(f=>$(f).value=s[f]);$('lang').value=s.lang||'vi';translate();checkImage();}
+  }catch(e){$('status').textContent=t('MapLyric đang tắt.');}
+}
+$('enabled').onchange=async e=>{await post({enabled:e.target.checked});load();};
+$('save').onclick=async()=>{
+  if(!imageOk) return;
+  await post(Object.fromEntries(fields.map(f=>[f,$(f).value])));
+  $('save').textContent=t('Đã lưu');setTimeout(()=>$('save').textContent=t('Lưu'),1500);
+};
+$('quit').onclick=async()=>{await post({quit:true});$('status').textContent=t('MapLyric đã thoát.');clearInterval(timer);};
+$('lang').onchange=async()=>{translate();checkImage();await post({lang:$('lang').value});};
+load(true);const timer=setInterval(load,2000);
+</script></body></html>

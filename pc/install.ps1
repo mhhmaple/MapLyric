@@ -1,4 +1,4 @@
-# Build MapLyric, cho chay ngam va tu mo khi dang nhap
+# Build MapLyric, run it in the background and start it at login
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 Stop-Process -Name maplyric -ErrorAction SilentlyContinue
@@ -9,5 +9,9 @@ $dir = "$env:APPDATA\MapLyric"
 New-Item -ItemType Directory -Force $dir | Out-Null
 Copy-Item $exe "$dir\maplyric.exe" -Force
 Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" MapLyric "`"$dir\maplyric.exe`""
-Start-Process "$dir\maplyric.exe"
-Write-Host "Da cai. MapLyric dang chay ngam."
+$link = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\MapLyric.lnk")
+$link.TargetPath = "$dir\maplyric.exe"
+$link.Arguments = "--ui"
+$link.Save()
+Start-Process "$dir\maplyric.exe" "--ui"
+Write-Host "Installed. MapLyric is running in the background."
