@@ -113,7 +113,7 @@ App nhớ cho từng bài, lần sau tự khớp. App cũng tự chọn bản ly
 ```bash
 xcode-select --install
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-# mở lại Terminal, tải và giải nén mã nguồn, rồi vào thư mục pc
+# mở lại Terminal, tải và giải nén mã nguồn, rồi vào thư mục macos
 sh install.sh
 ```
 
@@ -146,7 +146,8 @@ File nào chưa có thì tự tạo. Sửa xong lưu lại là có hiệu lực,
 | Hiện tượng | Cách xử lý |
 | --- | --- |
 | Không hiện gì trên Discord | Kiểm tra theo thứ tự: app Discord đang mở, app không báo thiếu Application ID, công tắc ở góc trên đang bật, **Share my activity** đã bật, trạng thái không để Ẩn. |
-| Hiện tên bài mà không có lyric | LRCLIB chưa có lyric đồng bộ cho bài đó, bạn có thể tự thêm file `.lrc`. Nội dung dài hơn 15 phút không được tìm lyric. |
+| App ghi "Chưa tải được lyric" | Mạng chập chờn hoặc trang lyric đang chậm. App tự thử lại sau vài giây, không cần làm gì. |
+| Hiện tên bài mà không có lyric | LRCLIB và NetEase chưa có lyric đồng bộ cho bài đó, bạn có thể tự thêm file `.lrc`. Nội dung dài hơn 15 phút không được tìm lyric. |
 | Ảnh ra dấu "?" hoặc trống | Chờ khoảng 10 giây. Nếu vẫn vậy, chọn lại ảnh từ máy hoặc dùng link khác. Ảnh mới thêm vào ứng dụng Discord có thể mất vài phút mới dùng được. |
 | Không tải ảnh lên được | App ghi lý do từng trang từ chối. Thử lại sau, hoặc tự tải ảnh lên một trang chứa ảnh rồi dán link vào **Cài đặt**. |
 | App báo Discord không nhận Application ID | Kiểm tra lại ID trong **Cài đặt**, hoặc xoá đi để dùng ID có sẵn. |
@@ -256,12 +257,13 @@ Application ID không phải mật khẩu, để lộ cũng không sao.
 
 ## Lyric lấy từ đâu
 
-Theo thứ tự: file `.lrc` của bạn, bản đã lưu trên máy, rồi [LRCLIB](https://lrclib.net). Bản Android tìm thêm ở NetEase nếu LRCLIB không có. Các trang này nhận tên bài và nghệ sĩ để tìm. Muốn góp lyric cho bài còn thiếu thì đăng lên LRCLIB.
+Theo thứ tự: file `.lrc` của bạn, bản đã lưu trên máy, rồi [LRCLIB](https://lrclib.net), cuối cùng là NetEase. Các trang này nhận tên bài và nghệ sĩ để tìm. Muốn góp lyric cho bài còn thiếu thì đăng lên LRCLIB.
 
 ## Cấu trúc kho
 
 ```
-pc/         bản Windows và macOS, viết bằng Rust
+pc/         bản Windows, viết bằng Rust
+macos/      bản macOS, viết bằng Rust, cách build ở macos/README.md
 android/    bản Android, viết bằng Kotlin, cách build ở android/README.md
 ```
 

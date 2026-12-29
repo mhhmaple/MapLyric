@@ -441,7 +441,7 @@ impl App {
             .filter_map(|l| Some((l[0].as_f64()?, l[1].as_str()?)))
             .collect();
         let index = |key: &str| now[key].as_u64().map(|i| i as usize);
-        let current = index("line").and_then(|i| lyrics.get(i)).map_or("", |l| l.1);
+        let current = now["shown"].as_str().unwrap_or("");
         let song = format!("{title} - {artist}");
         if self.sync_song != song {
             self.sync_song.clone_from(&song);
@@ -490,6 +490,10 @@ impl App {
                 .size(12.5)
                 .color(p.muted),
         );
+        if let Some(reason) = now["refused"].as_str().filter(|r| !r.is_empty()) {
+            let text = self.tr("Discord không nhận nội dung này:", "Discord refused this:");
+            ui.label(RichText::new(format!("{text} {reason}")).size(12.5).color(p.pink));
+        }
         ui.add_space(12.0);
 
         // the bottom row first, so the lyrics get the rest of the height
@@ -498,8 +502,18 @@ impl App {
             .show_separator_line(false)
             .show(ui, |ui| self.tools(ui, p, data, !lyrics.is_empty()));
         egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
-            if now["loading"] == true {
+            if now["search"] == "searching" {
                 message(ui, p, self.tr("Đang tìm lyric", "Looking for lyrics"), "");
+            } else if now["search"] == "retrying" {
+                message(
+                    ui,
+                    p,
+                    self.tr("Chưa tải được lyric", "Could not download the lyrics"),
+                    self.tr(
+                        "Trang lyric đang chậm hoặc mạng bị chập chờn. MapLyric đang tự thử lại.",
+                        "The lyrics site is slow or the network is unstable. MapLyric keeps trying.",
+                    ),
+                );
             } else if lyrics.is_empty() {
                 let file = format!("{}.lrc", file_name(&title, &artist));
                 message(

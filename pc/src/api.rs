@@ -29,9 +29,12 @@ pub struct Now {
     pub position: f64,
     pub duration: f64,
     pub at: Instant,
-    pub loading: bool,
-    /// Index of the lyric line last meant for Discord, a little ahead of the music.
-    pub line: Option<usize>,
+    /// "searching", "retrying" (the network failed), "none" or "found"
+    pub search: &'static str,
+    /// The line that Discord shows now.
+    pub shown: String,
+    /// Why Discord refused the last update, or empty.
+    pub refused: String,
     /// Index of the line being sung.
     pub heard: Option<usize>,
     /// The images Discord was given.
@@ -56,6 +59,10 @@ pub fn set_status(status: &'static str) {
             s.now = None;
         }
     }
+}
+
+pub fn has_song() -> bool {
+    STATE.lock().is_ok_and(|s| s.now.is_some())
 }
 
 /// True once after the user asked to look for the lyrics again.
@@ -88,6 +95,7 @@ pub fn open_window() {
     }
 }
 
+#[cfg(any(windows, target_os = "macos"))]
 pub fn close_window() {
     if let Ok(mut window) = WINDOW.lock() {
         if let Some(child) = window.as_mut() {
@@ -206,8 +214,9 @@ fn snapshot() -> Value {
                 "source": n.source,
                 "position": n.position + n.at.elapsed().as_secs_f64(),
                 "duration": n.duration,
-                "loading": n.loading,
-                "line": n.line,
+                "search": n.search,
+                "shown": n.shown,
+                "refused": n.refused,
                 "heard": n.heard,
                 "large": n.large,
                 "small": n.small,

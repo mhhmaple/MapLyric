@@ -10,7 +10,7 @@ pkill -x maplyric 2>/dev/null || true
 rm -f "$HOME/Library/Application Support/MapLyric/maplyric" "$HOME/Applications/MapLyric.command"
 
 mkdir -p "$HOME/Applications"
-sh mac/bundle.sh target/release/maplyric "$HOME/Applications"
+sh bundle.sh target/release/maplyric "$HOME/Applications"
 APP="$HOME/Applications/MapLyric.app"
 # sign the whole app for this Mac, so that permissions stay after an update
 codesign --force --sign - "$APP"

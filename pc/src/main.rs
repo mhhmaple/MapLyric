@@ -4,20 +4,22 @@
 mod api;
 mod autostart;
 mod crop;
+mod discord;
 mod icons;
+mod lyrics;
 #[cfg(target_os = "macos")]
 mod mac_tray;
+mod player;
 mod sync;
 mod window;
 
-use discord_rich_presence::{activity::*, DiscordIpc, DiscordIpcClient};
-use regex::Regex;
-use serde_json::Value;
-use std::collections::VecDeque;
+use discord::{Answer, Connection, Discord, Pace};
+use lyrics::{file_name, Lookup};
+use player::Track;
+use serde_json::{json, Value};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(not(windows))]
-use std::process::Command;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs};
@@ -29,21 +31,7 @@ const CLIENT_ID: &str = match option_env!("MAPLYRIC_CLIENT_ID") {
     None => "PUT YOUR APPLICATION ID HERE",
 };
 const LEAD: f64 = 1.5; // Discord shows a lyric about this many seconds after it is sent
-const MERGE_GAP: f64 = 4.0;
-const INTERLUDE_GAP: f64 = 11.0;
-const INTERLUDE_AFTER: f64 = 6.0;
 const INSTRUMENTAL: &str = "🎵";
-const CACHE_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 3600); // cached lyrics older than this are deleted
-const POLL: Duration = Duration::from_secs(2); // how often the player is polled; the position is estimated in between
-
-struct Track {
-    title: String,
-    artist: String,
-    position: f64,
-    duration: f64,
-    source: &'static str,
-    read_at: Instant,
-}
 
 #[cfg(windows)]
 fn data_dir() -> PathBuf {
@@ -54,324 +42,6 @@ fn data_dir() -> PathBuf {
 fn data_dir() -> PathBuf {
     let home = env::var("HOME").unwrap_or_else(|_| ".".into());
     PathBuf::from(home).join("Library/Application Support/MapLyric")
-}
-
-/// Display name for the id of the playing app.
-fn source_name(app: &str) -> &'static str {
-    let app = app.to_lowercase();
-    let known: &[(&[&str], &'static str)] = &[
-        (&["esound"], "eSound"),
-        (&["spotify"], "Spotify"),
-        (&["applemusic", "com.apple.music"], "Apple Music"),
-        (&["youtube-music", "youtube music", "youtubemusic", "music.youtube"], "YouTube Music"),
-        (&["soundcloud"], "SoundCloud"),
-        (&["deezer"], "Deezer"),
-        (&["coccoc"], "Cốc Cốc"),
-        (&["chrome"], "Chrome"),
-        (&["msedge", "microsoftedge", "edgemac"], "Edge"),
-        (&["firefox", "308046b0af4a39cb"], "Firefox"),
-        (&["brave"], "Brave"),
-        (&["vivaldi"], "Vivaldi"),
-        (&["opera"], "Opera"),
-        (&["safari", "webkit"], "Safari"),
-        (&["browser"], "browser"),
-        (&["vlc"], "VLC"),
-        (&["foobar"], "foobar2000"),
-        (&["tidal"], "TIDAL"),
-    ];
-    known
-        .iter()
-        .find(|(keys, _)| keys.iter().any(|k| app.contains(k)))
-        .map_or("computer", |(_, name)| *name)
-}
-
-/// ignore.txt: one app id fragment per line, e.g. chrome.
-fn ignored(app: &str) -> bool {
-    let app = app.to_lowercase();
-    fs::read_to_string(data_dir().join("ignore.txt"))
-        .unwrap_or_default()
-        .lines()
-        .map(|l| l.trim().to_lowercase())
-        .any(|l| !l.is_empty() && app.contains(&l))
-}
-
-fn is_music_app(source: &str) -> bool {
-    source == "Spotify" || source == "Apple Music" || source == "eSound"
-}
-
-#[cfg(windows)]
-fn now_playing() -> Option<Track> {
-    use windows::Media::Control::{
-        GlobalSystemMediaTransportControlsSessionManager as Manager,
-        GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
-    };
-    let manager = Manager::RequestAsync().ok()?.get().ok()?;
-    let mut sessions: Vec<_> = manager.GetSessions().ok()?.into_iter().collect();
-    sessions.sort_by_key(|s| {
-        let app = s.SourceAppUserModelId().map(|a| a.to_string()).unwrap_or_default();
-        !is_music_app(source_name(&app))
-    });
-    for session in sessions {
-        let app = session.SourceAppUserModelId().ok()?.to_string().to_lowercase();
-        if ignored(&app) {
-            continue;
-        }
-        let source = source_name(&app);
-        if session.GetPlaybackInfo().ok()?.PlaybackStatus().ok()? != Status::Playing {
-            continue;
-        }
-        let media = session.TryGetMediaPropertiesAsync().ok()?.get().ok()?;
-        let title = media.Title().ok()?.to_string();
-        if title.is_empty() {
-            continue;
-        }
-        let mut artist = media.Artist().ok()?.to_string();
-        // Apple Music on Windows reports "Artist — Album"
-        if let Some((name, _)) = artist.split_once(" — ") {
-            artist = name.to_string();
-        }
-        let timeline = session.GetTimelineProperties().ok()?;
-        let seconds = |ticks: i64| ticks as f64 / 1e7;
-        let mut position = seconds(timeline.Position().ok()?.Duration);
-        // Windows updates the position irregularly, so add the elapsed time
-        let updated = seconds(timeline.LastUpdatedTime().ok()?.UniversalTime) - 11_644_473_600.0;
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs_f64();
-        if updated > 0.0 {
-            position += (now - updated).max(0.0);
-        }
-        let duration = seconds(timeline.EndTime().ok()?.Duration);
-        return Some(Track { title, artist, position, duration, source, read_at: Instant::now() });
-    }
-    None
-}
-
-/// Reads any player through `media-control` (brew). None = not installed.
-#[cfg(not(windows))]
-fn media_control() -> Option<Option<Track>> {
-    let tool = ["/opt/homebrew/bin/media-control", "/usr/local/bin/media-control"]
-        .into_iter()
-        .find(|p| std::path::Path::new(p).exists())?;
-    let started = Instant::now();
-    let out = Command::new(tool).args(["get", "--now"]).output().ok()?;
-    let v: Value = serde_json::from_slice(&out.stdout).ok()?;
-    let text = |key: &str| v[key].as_str().unwrap_or("").trim().to_string();
-    let app = format!("{} {}", text("parentApplicationBundleIdentifier"), text("bundleIdentifier"));
-    let title = text("title");
-    if v["playing"].as_bool() != Some(true) || title.is_empty() || ignored(&app) {
-        return Some(None);
-    }
-    let number = |key: &str| v[key].as_f64();
-    Some(Some(Track {
-        title,
-        artist: text("artist"),
-        position: number("elapsedTimeNow").or_else(|| number("elapsedTime")).unwrap_or(0.0),
-        duration: number("duration").unwrap_or(0.0),
-        source: source_name(&app),
-        read_at: started + started.elapsed() / 2,
-    }))
-}
-
-/// macOS did not let us read the player.
-static DENIED: AtomicBool = AtomicBool::new(false);
-
-#[cfg(not(windows))]
-fn now_playing() -> Option<Track> {
-    DENIED.store(false, Ordering::Relaxed);
-    if let Some(result) = media_control() {
-        return result;
-    }
-    for (app, source) in [("Spotify", "Spotify"), ("Music", "Apple Music")] {
-        // only ask running apps so AppleScript does not launch them
-        let running = Command::new("pgrep").args(["-x", app]).output();
-        if !running.map(|o| o.status.success()).unwrap_or(false) {
-            continue;
-        }
-        let script = format!(
-            "tell application \"{app}\"\nif player state is playing then\n\
-             return (name of current track) & linefeed & (artist of current track) & linefeed & \
-             (player position as text) & linefeed & (duration of current track as text)\n\
-             end if\nend tell"
-        );
-        let started = Instant::now();
-        let Ok(out) = Command::new("osascript").args(["-e", &script]).output() else {
-            continue;
-        };
-        // -1743: the user has not allowed MapLyric to ask this app
-        let denied = String::from_utf8_lossy(&out.stderr).contains("-1743");
-        DENIED.store(denied, Ordering::Relaxed);
-        if denied {
-            continue;
-        }
-        let text = String::from_utf8_lossy(&out.stdout);
-        let p: Vec<&str> = text.trim_end().split('\n').collect();
-        if p.len() != 4 {
-            continue;
-        }
-        let number = |s: &str| s.trim().replace(',', ".").parse::<f64>().ok();
-        let (Some(position), Some(mut duration)) = (number(p[2]), number(p[3])) else {
-            continue;
-        };
-        if app == "Spotify" {
-            duration /= 1000.0;
-        }
-        return Some(Track {
-            title: p[0].trim().into(),
-            artist: p[1].trim().into(),
-            position,
-            duration,
-            source,
-            read_at: started + started.elapsed() / 2,
-        });
-    }
-    None
-}
-
-fn parse_lrc(synced: &str) -> Vec<(f64, String)> {
-    let re = Regex::new(r"\[(\d+):(\d+(?:\.\d+)?)\](.*)").unwrap();
-    let mut lines: Vec<(f64, String)> = re
-        .captures_iter(synced)
-        .filter_map(|c| {
-            let time = c[1].parse::<f64>().ok()? * 60.0 + c[2].parse::<f64>().ok()?;
-            Some((time, c[3].trim().to_string()))
-        })
-        .collect();
-    lines.sort_by(|a, b| a.0.total_cmp(&b.0));
-
-    // insert interludes and merge lines that are close together
-    let mut groups: Vec<(f64, String)> = Vec::new();
-    for (i, (time, text)) in lines.iter().enumerate() {
-        match groups.last_mut() {
-            Some((start, joined))
-                if !text.is_empty()
-                    && !joined.is_empty()
-                    && time - *start < MERGE_GAP
-                    && joined.chars().count() + text.chars().count() + 2 <= 128 =>
-            {
-                joined.push_str(", ");
-                joined.push_str(text);
-            }
-            _ => groups.push((*time, text.clone())),
-        }
-        let next = lines.get(i + 1).map(|l| l.0);
-        if !text.is_empty() && next.is_some_and(|n| n - time >= INTERLUDE_GAP) {
-            groups.push((time + INTERLUDE_AFTER, String::new()));
-        }
-    }
-
-    // drop very short blank lines because each one uses a rate limit slot
-    let mut kept: Vec<(f64, String)> = Vec::new();
-    for (i, (time, text)) in groups.iter().enumerate() {
-        if text.is_empty() {
-            let previous = kept.last().map_or(0.0, |k| k.0);
-            if let Some((next, _)) = groups.get(i + 1) {
-                if time - previous < MERGE_GAP || next - time < MERGE_GAP {
-                    continue;
-                }
-            }
-        }
-        kept.push((*time, text.clone()));
-    }
-    kept
-}
-
-/// Picks an LRCLIB result: closest duration first, then least censored.
-fn search_lrclib(title: &str, artist: &str, duration: f64, strict: bool) -> Option<String> {
-    let censored = Regex::new(r"\*{2,}|[A-Za-z]\*+").unwrap();
-    let extra = Regex::new(r"(?i)\s*([\(\[](feat|ft|clean|radio edit|explicit|remaster|official|mv|m/v|lyric|audio)[^\)\]]*[\)\]]|-\s*(clean|radio edit|explicit|remaster).*$)").unwrap();
-    let clean_title = extra.replace_all(title, "").to_string();
-    let main_artist = artist.split([',', '&']).next().unwrap_or(artist).trim();
-    let main_artist = main_artist.trim_end_matches(" - Topic");
-    // YouTube titles usually include the artist already
-    let query = if strict && clean_title.contains(" - ") {
-        clean_title.clone()
-    } else {
-        format!("{clean_title} {main_artist}")
-    };
-
-    // "Artist - Title", as in most video titles
-    let split = clean_title.split_once(" - ").map(|(a, t)| (a.trim(), t.trim()));
-    let mut attempts: Vec<Vec<(&str, &str)>> = vec![
-        vec![("track_name", title), ("artist_name", artist)],
-        vec![("q", &query)],
-    ];
-    if let Some((a, t)) = split {
-        attempts.push(vec![("track_name", t), ("artist_name", a)]);
-    }
-    let mut best: Option<((i32, usize, u64), String)> = None;
-    for params in attempts {
-        let mut request = ureq::get("https://lrclib.net/api/search").timeout(Duration::from_secs(10));
-        for (key, value) in params {
-            request = request.query(key, value);
-        }
-        let Some(items) = request.call().ok().and_then(|r| r.into_json::<Vec<Value>>().ok()) else {
-            continue;
-        };
-        let found = items
-            .iter()
-            .filter_map(|item| {
-                let synced = item["syncedLyrics"].as_str().filter(|s| !s.is_empty())?;
-                let diff = item["duration"].as_f64().map_or(0.0, |d| (d - duration).abs());
-                let class = if diff <= 5.0 { 0 } else if diff <= 15.0 { 1 } else { 2 };
-                if strict && duration > 0.0 && diff > 15.0 {
-                    return None;
-                }
-                Some(((class, censored.find_iter(synced).count(), diff as u64), synced))
-            })
-            .min_by_key(|(score, _)| *score);
-        // a version of another length is out of time, so look further for a better one
-        if let Some((score, synced)) = found {
-            if best.as_ref().is_none_or(|(b, _)| score < *b) {
-                best = Some((score, synced.to_string()));
-            }
-        }
-        if best.as_ref().is_some_and(|(score, _)| score.0 == 0) {
-            break;
-        }
-    }
-    best.map(|(_, synced)| synced)
-}
-
-/// The name, without .lrc, that a song's lyric file must have.
-fn file_name(title: &str, artist: &str) -> String {
-    format!("{title} - {artist}")
-        .chars()
-        .map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c })
-        .take(60) // macOS file names are limited to 255 bytes
-        .collect()
-}
-
-fn cache_file(t: &Track) -> PathBuf {
-    data_dir().join("cache").join(format!("{} {}.lrc", file_name(&t.title, &t.artist), t.duration.round()))
-}
-
-/// Order: your lyrics/*.lrc, the cache, then LRCLIB.
-fn get_lyrics(t: &Track) -> Vec<(f64, String)> {
-    // anything longer than 15 minutes is not a song
-    if t.duration > 900.0 {
-        return Vec::new();
-    }
-    let local = data_dir().join("lyrics").join(format!("{}.lrc", file_name(&t.title, &t.artist)));
-    let cache = cache_file(t);
-    if let Ok(text) = fs::read_to_string(&local).or_else(|_| fs::read_to_string(&cache)) {
-        return parse_lrc(&text);
-    }
-    let Some(synced) = search_lrclib(&t.title, &t.artist, t.duration, !is_music_app(t.source)) else {
-        return Vec::new();
-    };
-    let _ = fs::write(&cache, &synced);
-    parse_lrc(&synced)
-}
-
-fn clean_cache() {
-    let Ok(files) = fs::read_dir(data_dir().join("cache")) else {
-        return;
-    };
-    for file in files.flatten() {
-        let age = file.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
-        if age.is_some_and(|a| a > CACHE_MAX_AGE) {
-            let _ = fs::remove_file(file.path());
-        }
-    }
 }
 
 /// Name shown on Discord, re-read continuously so edits apply at once.
@@ -437,46 +107,43 @@ fn clip(text: &str) -> String {
     s
 }
 
-fn send(rpc: &mut DiscordIpcClient, t: &Track, position: f64, line: &str, synced: bool, title: &str, name: &str, large: &str, small: Option<&str>) -> bool {
-    let song = clip(&format!("{} - {}", t.title, t.artist));
-    let (details, state) = if line.is_empty() {
-        (song, synced.then(|| INSTRUMENTAL.to_string()))
-    } else {
-        (clip(line), Some(song))
-    };
+/// The card for Discord. `line` is empty before the first line and during an interlude.
+fn activity(t: &Track, start: i64, line: &str, synced: bool, title: &str, name: &str, large: &str, small: Option<&str>) -> Value {
+    let song = clip(&if t.artist.is_empty() { t.title.clone() } else { format!("{} - {}", t.title, t.artist) });
     let query = urlencoding::encode(&format!("{} {}", t.title, t.artist)).into_owned();
     let url = match t.source {
         "Apple Music" => format!("https://music.apple.com/us/search?term={query}"),
         "Spotify" => format!("https://open.spotify.com/search/{query}"),
         _ => format!("https://music.youtube.com/search?q={query}"),
     };
-    let url: String = url.chars().take(512).collect();
+    let mut url: String = url.chars().take(512).collect();
+    // do not cut an encoded letter in half
+    if let Some(cut) = url.rfind('%').filter(|i| i + 3 > url.len()) {
+        url.truncate(cut);
+    }
     let place = source_label(t.source);
-    let hover = clip(&format!("{name} {} {place}", tr("đang nghe trên", "is listening on")));
-    let label = format!("Listening to {place}");
-    let start = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64
-        - position as i64;
-
-    let mut times = Timestamps::new().start(start);
+    let mut card = json!({
+        "name": title,
+        "type": 2, // listening
+        "status_display_type": 2, // the first line is shown next to the user's name
+        "details": if line.is_empty() { song.clone() } else { clip(line) },
+        "timestamps": {"start": start},
+        "assets": {"large_image": large},
+        "buttons": [{"label": format!("Listening to {place}"), "url": url}],
+    });
+    if !line.is_empty() {
+        card["state"] = song.into();
+    } else if synced {
+        card["state"] = clip(INSTRUMENTAL).into();
+    }
     if t.duration > 0.0 {
-        times = times.end(start + t.duration as i64);
+        card["timestamps"]["end"] = (start + t.duration as i64).into();
     }
-    let mut assets = Assets::new().large_image(large);
     if let Some(small) = small {
-        assets = assets.small_image(small).small_text(&hover);
+        card["assets"]["small_image"] = small.into();
+        card["assets"]["small_text"] = clip(&format!("{name} {} {place}", tr("đang nghe trên", "is listening on"))).into();
     }
-    let mut activity = Activity::new()
-        .name(title)
-        .activity_type(ActivityType::Listening)
-        .status_display_type(StatusDisplayType::Details)
-        .details(&details)
-        .timestamps(times)
-        .assets(assets)
-        .buttons(vec![Button::new(&label, &url)]);
-    if let Some(state) = &state {
-        activity = activity.state(state);
-    }
-    rpc.set_activity(activity).is_ok()
+    card
 }
 
 fn main() {
@@ -573,21 +240,70 @@ fn tray() {
     }
 }
 
-/// "idle" when Discord accepted us, "rejected" when it does not know the ID.
-fn connect(rpc: &mut DiscordIpcClient) -> &'static str {
-    let hello = serde_json::json!({"v": 1, "client_id": rpc.client_id});
-    if rpc.connect_ipc().and_then(|_| rpc.send(hello, 0)).is_err() {
-        return "waiting";
+/// The lyrics of one song and how the search for them is going.
+#[derive(Default)]
+struct Search {
+    lines: lyrics::Lines,
+    running: Option<Receiver<Lookup>>,
+    /// The song length that was searched with.
+    duration: f64,
+    failures: u32,
+    retry_at: Option<Instant>,
+}
+
+impl Search {
+    fn start(&mut self, t: &Track) {
+        self.duration = t.duration;
+        self.retry_at = None;
+        self.running = Some(lyrics::find(t));
     }
-    match rpc.recv() {
-        Ok((1, _)) => "idle",
-        Ok((_, answer)) if answer["code"] == 4000 => "rejected",
-        _ => "waiting",
+
+    /// Returns true when something changed.
+    fn update(&mut self, t: &Track) -> bool {
+        // browsers often report the length of the previous video for the first seconds
+        if t.duration > 0.0 && (t.duration - self.duration).abs() > 3.0 {
+            self.failures = 0;
+            self.start(t);
+            return true;
+        }
+        if self.retry_at.is_some_and(|at| Instant::now() >= at) {
+            self.start(t);
+        }
+        let result = match self.running.as_ref().map(|r| r.try_recv()) {
+            None | Some(Err(TryRecvError::Empty)) => return false,
+            Some(result) => result.unwrap_or(Lookup::Failed),
+        };
+        self.running = None;
+        match result {
+            Lookup::Found(lines) => {
+                self.lines = lines;
+                self.failures = 0;
+            }
+            Lookup::NotFound => {
+                self.lines.clear();
+                self.failures = 0;
+            }
+            Lookup::Failed => {
+                let wait = [3, 8, 20, 40][self.failures.min(3) as usize];
+                self.failures += 1;
+                self.retry_at = Some(Instant::now() + Duration::from_secs(wait));
+            }
+        }
+        true
+    }
+
+    fn progress(&self) -> &'static str {
+        match (self.lines.is_empty(), self.failures, &self.running) {
+            (false, ..) => "found",
+            (_, 1.., _) => "retrying",
+            (_, _, Some(_)) => "searching",
+            _ => "none",
+        }
     }
 }
 
 /// Hands the song and its lyrics to the window.
-fn show_track(t: &Track, lyrics: &[(f64, String)], loading: bool) {
+fn show_track(t: &Track, search: &Search) {
     if let Ok(mut state) = api::STATE.lock() {
         state.status = "playing";
         state.now = Some(api::Now {
@@ -597,148 +313,289 @@ fn show_track(t: &Track, lyrics: &[(f64, String)], loading: bool) {
             position: t.position,
             duration: t.duration,
             at: t.read_at,
-            loading,
-            line: None,
+            search: search.progress(),
+            shown: String::new(),
+            refused: String::new(),
             heard: None,
             large: icons::large(&client_id(), &read_image()),
             small: icons::small(&client_id(), t.source),
             activity: read_activity(t),
             shift: sync::shift(&sync::song_key(&t.title, &t.artist)),
-            lyrics: lyrics.to_vec(),
+            lyrics: search.lines.clone(),
         });
     }
 }
 
-// Main loop: connect to Discord, follow the player, send lyrics.
+/// What Discord was last told.
+#[derive(Clone, PartialEq)]
+struct Shown {
+    song: String,
+    line: String,
+    synced: bool,
+    /// Everything else: name, images, length and start.
+    rest: String,
+}
+
+/// Whether to send now. When only one update is left for the next seconds, it is kept for
+/// a line that is about to come.
+fn worth_sending(next: &Shown, last: Option<&Shown>, tight: bool, until_next_line: f64) -> bool {
+    let Some(last) = last else { return true };
+    if next == last {
+        return false;
+    }
+    if !tight || next.song != last.song {
+        return true;
+    }
+    let only_looks = next.line == last.line && next.synced == last.synced;
+    let wait = if only_looks || next.line.is_empty() { 8.0 } else { 1.5 };
+    until_next_line > wait
+}
+
+/// Main loop: follow the player, send lyrics to Discord.
 fn run() {
     for folder in ["lyrics", "cache"] {
         let _ = fs::create_dir_all(data_dir().join(folder));
     }
-    clean_cache();
+    lyrics::clean_cache();
     let mut cleaned = Instant::now();
+    let player = player::watch();
+    let mut discord = Discord::default();
+    let mut pace = Pace::default();
     let mut id = client_id();
-    let mut rpc = DiscordIpcClient::new(&id);
-    let mut connected = false;
+    let mut connect_at = Instant::now();
+    let mut problem = "waiting";
     let mut track: Option<Track> = None;
-    let mut song = String::new();
-    let mut lyrics: Vec<(f64, String)> = Vec::new();
-    let mut shown: Option<String> = None;
-    let mut sent: VecDeque<Instant> = VecDeque::new();
-    let mut polled: Option<Instant> = None;
+    let mut missing_since: Option<Instant> = None;
     let mut clock = sync::Clock::default();
+    let mut song = String::new();
+    let mut search = Search::default();
+    let mut start = 0.0;
+    let mut shown: Option<Shown> = None;
+    let mut visible = false; // there is a card on Discord
+    let mut pending: Option<(u64, Instant)> = None;
+    let mut answers_seen = false;
+    let mut refusals = 0;
 
     loop {
-        sleep(Duration::from_millis(200));
+        sleep(Duration::from_millis(100));
         if cleaned.elapsed() >= Duration::from_secs(24 * 3600) {
-            clean_cache();
+            lyrics::clean_cache();
             cleaned = Instant::now();
         }
-        if id != client_id() {
-            let _ = rpc.close();
-            id = client_id();
-            rpc = DiscordIpcClient::new(&id);
-            connected = false;
-        }
-        if api::paused() {
-            if shown.take().is_some() {
-                connected = rpc.clear_activity().is_ok();
+
+        // the player
+        while let Ok(reading) = player.try_recv() {
+            match reading {
+                Some(mut t) => {
+                    t.position = clock.read(&sync::song_key(&t.title, &t.artist), t.position, t.read_at);
+                    missing_since = None;
+                    track = Some(t);
+                }
+                // between two songs, players report nothing for a moment
+                None if track.is_some() => {
+                    let since = *missing_since.get_or_insert_with(Instant::now);
+                    clock.pause(since);
+                    if since.elapsed() >= Duration::from_millis(2500) {
+                        track = None;
+                    }
+                }
+                None => {}
             }
-            api::set_status("paused");
+        }
+
+        // Discord
+        if id != client_id() {
+            discord.close();
+            id = client_id();
+            connect_at = Instant::now();
+        }
+        for answer in discord.answers() {
+            answers_seen = true;
+            match answer {
+                Answer::Accepted(n) if pending.is_some_and(|p| p.0 == n) => {
+                    pending = None;
+                    refusals = 0;
+                    pace.accepted();
+                    set_refused("");
+                }
+                Answer::Refused { id: n, limited, reason } if pending.is_some_and(|p| p.0 == n) => {
+                    pending = None;
+                    pace.refused(Instant::now(), limited);
+                    if !limited {
+                        refusals += 1;
+                        set_refused(&reason);
+                    }
+                    // send it again, unless Discord keeps refusing the same thing
+                    if limited || refusals < 3 {
+                        shown = None;
+                    }
+                }
+                _ => {}
+            }
+        }
+        // Discord stopped answering: connect again
+        if answers_seen && pending.is_some_and(|p| p.1.elapsed() >= Duration::from_secs(10)) {
+            discord.close();
+        }
+
+        let paused = api::paused();
+        if paused || track.is_none() {
+            if visible && discord.connected() && discord.set_activity(Value::Null).is_ok() {
+                pace.sent(Instant::now());
+            }
+            visible = false;
+            shown = None;
+            pending = None;
             song.clear();
+        }
+        if paused {
+            api::set_status("paused");
             continue;
         }
         if !valid_id(&id) {
             api::set_status("no_id");
             continue;
         }
-        if !connected {
-            let status = connect(&mut rpc);
-            connected = status == "idle";
-            if !connected {
-                api::set_status(status);
-                song.clear();
-                sleep(Duration::from_secs(5));
+        if !discord.connected() {
+            visible = false;
+            shown = None;
+            pending = None;
+            answers_seen = false;
+            if Instant::now() >= connect_at {
+                problem = match discord.connect(&id) {
+                    Connection::Ready => "",
+                    Connection::Rejected => "rejected",
+                    Connection::NotRunning => "waiting",
+                };
+                connect_at = Instant::now() + Duration::from_secs(5);
+            }
+            if !discord.connected() {
+                api::set_status(problem);
                 continue;
             }
-            shown = None;
-        }
-        if polled.is_none_or(|p| p.elapsed() >= POLL) {
-            track = now_playing();
-            match &mut track {
-                Some(t) => t.position = clock.read(&sync::song_key(&t.title, &t.artist), t.position, t.read_at),
-                None => clock.pause(Instant::now()),
-            }
-            polled = Some(Instant::now());
         }
         let Some(t) = &track else {
-            api::set_status(if DENIED.load(Ordering::Relaxed) { "denied" } else { "idle" });
-            if shown.take().is_some() {
-                connected = rpc.clear_activity().is_ok();
-            }
-            song.clear();
+            api::set_status(if player::DENIED.load(Ordering::Relaxed) { "denied" } else { "idle" });
             continue;
         };
 
+        // the lyrics
         let key = format!("{}\n{}", t.title, t.artist);
-        if api::take_refetch() {
-            let _ = fs::remove_file(cache_file(t));
-            song.clear();
+        let refetch = api::take_refetch();
+        if refetch {
+            lyrics::forget(t);
         }
-        if key != song {
+        if key != song || refetch {
             song = key;
-            show_track(t, &[], true);
-            lyrics = get_lyrics(t);
-            show_track(t, &lyrics, false);
-            polled = None; // read the position again after downloading
-            continue;
+            search = Search::default();
+            search.start(t);
+            show_track(t, &search);
+        }
+        if search.update(t) || !api::has_song() {
+            show_track(t, &search);
         }
 
-        let position = t.position + t.read_at.elapsed().as_secs_f64();
+        let position = t.now();
         let shift = sync::shift(&sync::song_key(&t.title, &t.artist));
-        let line_at = |time: f64| lyrics.iter().take_while(|l| l.0 <= time).count().checked_sub(1);
+        let line_at = |time: f64| search.lines.iter().take_while(|l| l.0 <= time).count().checked_sub(1);
         let heard = line_at(position + shift);
-        let index = line_at(position + shift + LEAD + read_offset());
-        let line = index.map_or("", |i| lyrics[i].1.as_str());
+        let ahead = position + shift + LEAD + read_offset();
+        let index = line_at(ahead);
+        let line = index.map_or("", |i| search.lines[i].1.as_str());
+        let until_next_line = search.lines.get(index.map_or(0, |i| i + 1)).map_or(f64::MAX, |l| l.0 - ahead);
+
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
+        // keep the start steady, so that Discord's progress bar does not jump
+        if f64::abs(now - position - start) > 2.0 {
+            start = now - position;
+        }
+        let (name, title) = (read_name(), read_activity(t));
+        let (large, small) = (icons::large(&id, &read_image()), icons::small(&id, t.source));
+        let next = Shown {
+            song: song.clone(),
+            line: line.to_string(),
+            synced: !search.lines.is_empty(),
+            rest: format!("{name}\n{large}\n{small:?}\n{title}\n{}\n{}\n{start}", english(), t.duration.round()),
+        };
+        if pace.ready(Instant::now()) && worth_sending(&next, shown.as_ref(), pace.tight(), until_next_line) {
+            let card = activity(t, start as i64, line, next.synced, &title, &name, &large, small.as_deref());
+            if let Ok(number) = discord.set_activity(card) {
+                pending = Some((number, Instant::now()));
+                shown = Some(next);
+                visible = true;
+                pace.sent(Instant::now());
+            }
+        }
+
         if let Ok(mut state) = api::STATE.lock() {
             state.status = "playing";
             if let Some(now) = &mut state.now {
-                (now.line, now.heard, now.position, now.at) = (index, heard, t.position, t.read_at);
+                (now.heard, now.position, now.duration, now.at) = (heard, t.position, t.duration, t.read_at);
+                (now.large, now.small, now.activity, now.shift) = (large, small, title, shift);
+                if let Some(s) = shown.as_ref().filter(|s| s.song == song) {
+                    now.shown.clone_from(&s.line);
+                }
             }
         }
-        let name = read_name();
-        let title = read_activity(t);
-        let large = icons::large(&id, &read_image());
-        let small = icons::small(&id, t.source);
-        if let Ok(mut state) = api::STATE.lock() {
-            if let Some(now) = &mut state.now {
-                now.large.clone_from(&large);
-                now.small.clone_from(&small);
-                now.activity.clone_from(&title);
-                now.shift = shift;
-            }
-        }
-        let next = format!("{song}\n{line}\n{name}\n{large}\n{small:?}\n{title}\n{}", english());
+    }
+}
 
-        // at most 5 updates per 20 seconds, at least 1.5 seconds apart
-        while sent.front().is_some_and(|s| s.elapsed() >= Duration::from_secs(20)) {
-            sent.pop_front();
-        }
-        let ready = sent.len() < 5
-            && sent.back().is_none_or(|s| s.elapsed() >= Duration::from_millis(1500));
-        if ready && shown.as_ref() != Some(&next) {
-            connected = send(&mut rpc, t, position, line, !lyrics.is_empty(), &title, &name, &large, small.as_deref());
-            shown = Some(next);
-            sent.push_back(Instant::now());
+fn set_refused(reason: &str) {
+    if let Ok(mut state) = api::STATE.lock() {
+        if let Some(now) = &mut state.now {
+            now.refused = reason.into();
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
-    fn groups_and_interlude() {
-        let out = super::parse_lrc("[00:01.00]a\n[00:30.00]b\n[00:32.00]c");
-        let want = [(1.0, "a"), (7.0, ""), (30.0, "b, c")];
-        assert_eq!(out, want.map(|(t, s)| (t, s.to_string())));
+    fn keeps_the_last_update_for_the_next_line() {
+        let shown = |line: &str, rest: &str| Shown { song: "s".into(), line: line.into(), synced: true, rest: rest.into() };
+        let last = shown("a", "x");
+        assert!(!worth_sending(&last.clone(), Some(&last), false, 99.0));
+        assert!(worth_sending(&shown("a", "y"), Some(&last), false, 1.0));
+        assert!(!worth_sending(&shown("a", "y"), Some(&last), true, 3.0)); // a new logo can wait
+        assert!(!worth_sending(&shown("", "x"), Some(&last), true, 5.0)); // a short interlude too
+        assert!(worth_sending(&shown("", "x"), Some(&last), true, 12.0));
+        assert!(worth_sending(&shown("b", "x"), Some(&last), true, 4.2));
+    }
+
+    fn track() -> Track {
+        Track { title: "Bài hát".into(), artist: "Ca sĩ".into(), position: 0.0, duration: 180.0, source: "Chrome", read_at: Instant::now() }
+    }
+
+    #[test]
+    fn tries_again_after_a_network_error() {
+        let t = track();
+        let answer = |result: Lookup| {
+            let (send, receive) = std::sync::mpsc::channel();
+            send.send(result).unwrap();
+            Some(receive)
+        };
+        let mut search = Search { duration: 180.0, running: answer(Lookup::Failed), ..Default::default() };
+        assert!(search.update(&t));
+        assert_eq!(search.progress(), "retrying");
+        assert!(search.retry_at.is_some());
+        search.running = answer(Lookup::Found(vec![(1.0, "a".into())]));
+        assert!(search.update(&t));
+        assert_eq!((search.progress(), search.failures), ("found", 0));
+        search.running = answer(Lookup::NotFound);
+        search.update(&t);
+        assert_eq!(search.progress(), "none");
+    }
+
+    #[test]
+    fn builds_a_card() {
+        let t = track();
+        let card = activity(&t, 100, "lời", true, "MapLyric", "Mình", "logo", None);
+        assert_eq!((&card["details"], &card["state"]), (&json!("lời"), &json!("Bài hát - Ca sĩ")));
+        assert_eq!(card["timestamps"], json!({"start": 100, "end": 280}));
+        let card = activity(&t, 100, "", true, "MapLyric", "Mình", "logo", Some("x"));
+        assert_eq!((&card["details"], &card["state"]), (&json!("Bài hát - Ca sĩ"), &json!("🎵 ")));
+        assert_eq!(activity(&t, 1, "", false, "m", "n", "logo", None)["state"], Value::Null);
     }
 }

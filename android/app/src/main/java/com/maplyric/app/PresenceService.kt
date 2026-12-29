@@ -63,6 +63,7 @@ class PresenceService : Service() {
     private var loading = false
     private var request = 0
     private var retryLyricsAt = 0L
+    private var searchedDuration = 0.0
     private var shown: Shown? = null
     private var shownStartMs = 0L
     private var pendingNonce = ""       // lần gửi gần nhất đang chờ Discord trả lời
@@ -250,6 +251,12 @@ class PresenceService : Service() {
             problem = ""
             if (activity != null && testUntil == 0L) checkImage(activity)
         } else {
+            if ("rate limit" in error.lowercase()) { // gửi lại sau, nội dung không có lỗi
+                AppLog.add("Discord báo gửi quá nhanh, gửi lại sau")
+                sentTimes.addLast(SystemClock.elapsedRealtime())
+                shown = null
+                return
+            }
             accepted = false
             problem = tr("Discord từ chối", "Discord refused") + ": $error"
             AppLog.add(problem)
@@ -314,7 +321,10 @@ class PresenceService : Service() {
             forgetAnswer()
             result = LyricResult(emptyList(), "")
             loadLyrics(current, now.duration)
-        } else if (!loading && result.failed && clock >= retryLyricsAt) {
+        } else if ((now.duration > 0 && Math.abs(now.duration - searchedDuration) > 3) ||
+            (!loading && result.failed && clock >= retryLyricsAt)
+        ) {
+            // app nhạc hay báo sai độ dài trong vài giây đầu, tìm lại khi đã có số đúng
             loadLyrics(current, now.duration)
         }
 
@@ -339,10 +349,12 @@ class PresenceService : Service() {
 
         // Chờ lyric và ảnh bìa một chút để khỏi tốn một lượt gửi chỉ có tên bài.
         if ((loading || coverLoading || imagesLoading) && clock - songSince < LYRIC_WAIT_MS) return
-        send(now, position, Shown(current, lyric, hasLyrics, now.source, largeImage, smallImage, name), clock)
+        val nextCue = result.cues.getOrNull(index + 1)?.time ?: Double.MAX_VALUE
+        val untilNext = nextCue - position - shift - prefs.discordDelay
+        send(now, position, Shown(current, lyric, hasLyrics, now.source, largeImage, smallImage, name), untilNext, clock)
     }
 
-    private fun send(now: NowPlaying, position: Double, next: Shown, clock: Long) {
+    private fun send(now: NowPlaying, position: Double, next: Shown, untilNext: Double, clock: Long) {
         val startMs = System.currentTimeMillis() - (position * 1000).toLong()
         val seeked = Math.abs(startMs - shownStartMs) > SEEK_DRIFT_MS // tua bài thì sửa lại thanh thời gian
         if (next == shown && !seeked) return
@@ -351,6 +363,12 @@ class PresenceService : Service() {
         while (sentTimes.isNotEmpty() && clock - sentTimes.first() >= Config.RATE_WINDOW_MS) sentTimes.removeFirst()
         if (sentTimes.size >= Config.MAX_UPDATES) return
         if (sentTimes.isNotEmpty() && clock - sentTimes.last() < Config.MIN_UPDATE_INTERVAL_MS) return
+        // chỉ còn một lượt gửi thì để dành cho câu sắp tới
+        val last = shown
+        if (last != null && last.song == next.song && sentTimes.size == Config.MAX_UPDATES - 1) {
+            val minor = next.lyric == null || next.lyric == last.lyric
+            if (untilNext <= (if (minor) 8.0 else 1.5)) return
+        }
 
         val activity = Activities.build(
             Activities.Content(
@@ -378,6 +396,7 @@ class PresenceService : Service() {
 
     private fun loadLyrics(target: Song, duration: Double) {
         loading = true
+        searchedDuration = duration
         val id = ++request
         val explicit = prefs.preferExplicit
         val netEase = prefs.useNetEase

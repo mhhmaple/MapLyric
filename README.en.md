@@ -115,7 +115,7 @@ MapLyric remembers each song. It also picks the lyrics whose length fits best, a
 ```bash
 xcode-select --install
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-# reopen Terminal, download and unzip the source code, then go to the pc folder
+# reopen Terminal, download and unzip the source code, then go to the macos folder
 sh install.sh
 ```
 
@@ -148,7 +148,8 @@ Create any file that isn't there yet. Changes apply as soon as you save, with no
 | Problem | Solution |
 | --- | --- |
 | Nothing shows on Discord | Check in order: the Discord app is open, the app doesn't say the Application ID is missing, the switch at the top is on, **Share my activity** is on, your status isn't set to Invisible. |
-| The song title shows but no lyrics | LRCLIB has no synced lyrics for that song yet. You can add your own `.lrc` file. Lyrics aren't searched for anything longer than 15 minutes. |
+| The app says "Could not download the lyrics" | The network is unstable or the lyrics site is slow. The app tries again by itself after a few seconds. |
+| The song title shows but no lyrics | LRCLIB and NetEase have no synced lyrics for that song yet. You can add your own `.lrc` file. Lyrics aren't searched for anything longer than 15 minutes. |
 | The image shows "?" or is blank | Wait about 10 seconds. If it stays that way, choose the image again or use another link. Images just added to a Discord application can take a few minutes to work. |
 | The image can't be uploaded | The app shows why each site refused. Try again later, or upload the image to an image host yourself and paste the link in **Settings**. |
 | The app says Discord does not know the Application ID | Check the ID in **Settings**, or clear it to use the built-in one. |
@@ -257,12 +258,13 @@ An Application ID isn't a password, so it's fine if others see it.
 
 ## Where lyrics come from
 
-In this order: your `.lrc` file, the copy saved on your device, then [LRCLIB](https://lrclib.net). The Android version also searches NetEase if LRCLIB has nothing. These services receive the song title and artist to run the search. To contribute lyrics for a missing song, publish them on LRCLIB.
+In this order: your `.lrc` file, the copy saved on your device, then [LRCLIB](https://lrclib.net), and finally NetEase. These services receive the song title and artist to run the search. To contribute lyrics for a missing song, publish them on LRCLIB.
 
 ## Repository layout
 
 ```
-pc/         Windows and macOS version, written in Rust
+pc/         Windows version, written in Rust
+macos/      macOS version, written in Rust (build steps in macos/README.md)
 android/    Android version, written in Kotlin (build steps in android/README.md)
 ```
 

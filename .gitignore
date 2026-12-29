@@ -2,8 +2,9 @@
 *.keystore
 *.jks
 
-# Bản PC
-pc/target/
+# Bản Windows và macOS
+target/
+MapLyric-macOS.zip
 
 # Bản Android
 .gradle/
