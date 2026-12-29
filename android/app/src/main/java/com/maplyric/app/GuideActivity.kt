@@ -1,6 +1,5 @@
 package com.maplyric.app
 
-import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -8,9 +7,10 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.widget.Toast
+import com.maplyric.app.core.tr
 
 /** Màn hình hướng dẫn, tự mở ở lần chạy đầu tiên. */
-class GuideActivity : Activity() {
+class GuideActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_guide)
@@ -27,7 +27,7 @@ class GuideActivity : Activity() {
 
     private fun openAppInfo(target: String) {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$target"))
-        if (!open(intent)) toast("Không mở được, hãy vào Cài đặt > Ứng dụng")
+        if (!open(intent)) toast(tr("Không mở được, hãy vào Cài đặt > Ứng dụng", "Could not open it, go to Settings > Apps"))
     }
 
     private fun open(intent: Intent): Boolean = try {

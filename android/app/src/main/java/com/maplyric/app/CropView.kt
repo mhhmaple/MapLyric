@@ -11,6 +11,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import com.maplyric.app.core.CropFrame
+import com.maplyric.app.core.tr
 
 /** Khung cắt vuông: kéo để dời ảnh, chụm hai ngón để phóng to. */
 @SuppressLint("ViewConstructor")
@@ -37,7 +38,7 @@ class CropView(context: Context, private val image: Bitmap, private val maxSide:
     )
 
     init {
-        contentDescription = "Khung cắt ảnh"
+        contentDescription = tr("Khung cắt ảnh", "Crop frame")
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -89,6 +90,12 @@ class CropView(context: Context, private val image: Bitmap, private val maxSide:
             }
         }
         return true
+    }
+
+    /** Vùng trong khung tính theo điểm ảnh của một bản khác cỡ, rộng [width]: trái, trên, cạnh. */
+    fun selection(width: Int): IntArray {
+        val scale = width.toDouble() / image.width
+        return IntArray(3) { (frame.selection()[it] * scale).toInt() }
     }
 
     /** Ảnh vuông [size] x [size] đúng như trong khung. */

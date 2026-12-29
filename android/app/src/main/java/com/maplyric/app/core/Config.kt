@@ -24,5 +24,5 @@ object Config {
     /** true: nút Join; false: nút mở trang tìm bài hát (Discord không cho dùng cả hai). */
     const val JOIN = false
 
-    const val USER_AGENT = "MapLyric-Android/1.0"
+    const val USER_AGENT = "MapLyric-Android/1.6"
 }

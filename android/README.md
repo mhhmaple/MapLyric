@@ -1,6 +1,6 @@
 # MapLyric cho Android
 
-Hiện lyric đồng bộ của bài đang phát trên Spotify / Apple Music lên trạng thái Discord.
+Hiện lyric đồng bộ của bài đang phát lên trạng thái Discord.
 Viết bằng Kotlin, không dùng thư viện ngoài. Bản cho máy tính nằm ở [`pc/`](../pc).
 
 Chỉ muốn cài và dùng thì xem [hướng dẫn ở trang chính](../README.md#bản-android).
@@ -21,7 +21,10 @@ thì gỡ bản cũ trước, cài đặt trong app sẽ mất.
 | `core/Lrc.kt` | đọc file LRC, gộp câu, chọn câu đang hát |
 | `core/Search.kt` | tìm lyric trên LRCLIB và NetEase |
 | `core/LyricsRepository.kt` | file `.lrc` riêng và cache |
+| `core/Sync.kt`, `SyncActivity.kt` | autosync, độ lệch từng bài, màn hình Căn lyric |
+| `core/Players.kt` | các app nhạc được hỗ trợ và logo |
 | `core/Activities.kt` | nội dung gửi lên Discord |
+| `core/Lang.kt`, `Screen.kt`, `res/values-en` | tiếng Anh |
 | `core/Covers.kt`, `core/Uploads.kt`, `core/ExternalImages.kt`, `ImageActivity.kt` | ảnh bìa, ảnh riêng |
 | `MediaWatcher.kt` | đọc bài đang phát |
 | `DiscordRpc.kt` | kết nối Discord |

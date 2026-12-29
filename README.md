@@ -11,12 +11,13 @@ Listening to MapLyric
 └────────┘  02:19 ━━━━━━━───── 03:22
 ```
 
-Có hai bản, dùng bản nào cũng được:
+Chọn bản hợp với máy của bạn:
 
 | | Chạy trên | Tải |
 | --- | --- | --- |
-| **PC** (Rust) | Windows, macOS | [Tải mã nguồn (.zip)](../../archive/refs/heads/main.zip), rồi xem [hướng dẫn PC](#bản-pc) |
-| **Android** (Kotlin) | Android 8 trở lên | [**Tải MapLyric.apk**](https://github.com/mhhmaple/MapLyric/releases/tag/Android) (bản 1.5.1), rồi xem [hướng dẫn Android](#bản-android) |
+| **Windows** (Rust) | Windows 10 trở lên | [**Tải maplyric.exe**](https://github.com/mhhmaple/MapLyric/releases/tag/Window), rồi xem [hướng dẫn PC](#bản-pc) |
+| **macOS** (Rust) | macOS 11 trở lên | [**Tải MapLyric-macOS.zip**](https://github.com/mhhmaple/MapLyric/releases/tag/macOS), rồi xem [hướng dẫn PC](#bản-pc) |
+| **Android** (Kotlin) | Android 8 trở lên | [**Tải MapLyric.apk**](https://github.com/mhhmaple/MapLyric/releases/tag/Android) (bản 1.6.0), rồi xem [hướng dẫn Android](#bản-android) |
 
 MapLyric không cần mật khẩu hay token Discord. Nó nói chuyện với app Discord đang mở trên cùng máy.
 
@@ -26,85 +27,101 @@ MapLyric không cần mật khẩu hay token Discord. Nó nói chuyện với ap
 
 ## Bản PC
 
-Chạy ngầm, tự mở khi đăng nhập máy. Đọc được Spotify, Apple Music, eSound và các trình phát khác như trình duyệt, VLC, TIDAL.
+App có cửa sổ riêng, viết hoàn toàn bằng Rust. Đọc được Spotify, Apple Music, eSound và các trình phát khác như trình duyệt, VLC, TIDAL.
 
-### Cần có
+Cần có app Discord cho máy tính, đang mở và đã đăng nhập. Discord mở bằng trình duyệt không dùng được.
 
-- Windows hoặc macOS
-- App Discord cho máy tính, đang mở và đã đăng nhập. Discord mở bằng trình duyệt không dùng được.
-- [Rust](https://www.rust-lang.org/tools/install) bản mới, để build
-  - Windows: nếu trình cài Rust hỏi cài thêm Visual Studio C++ Build Tools thì đồng ý.
-  - macOS: chạy `xcode-select --install` trước.
-- Application ID của một ứng dụng Discord, tạo miễn phí theo [hướng dẫn này](#tạo-ứng-dụng-discord)
+### Cài trên Windows
 
-### Cài đặt
+1. Mở [**trang tải bản Windows**](https://github.com/mhhmaple/MapLyric/releases/tag/Window), bấm **maplyric.exe** ở mục **Assets**.
+2. Để file ở một thư mục cố định rồi bấm đúp để mở. Windows có thể cảnh báo vì app chưa được ký: bấm **More info**, rồi **Run anyway**.
+3. Muốn app tự mở cùng máy thì vào **Cài đặt**, bật **Tự chạy khi mở máy**.
 
-1. [Tải mã nguồn](../../archive/refs/heads/main.zip), giải nén, mở thư mục `pc`.
-2. Mở `src/main.rs` bằng Notepad hoặc TextEdit, tìm dòng dưới đây, dán Application ID vào giữa hai dấu nháy rồi lưu:
+Đang dùng bản cũ thì chỉ cần mở file mới, nó tự thay bản đang chạy và giữ nguyên cài đặt.
 
-   ```rust
-   const CLIENT_ID: &str = "";
+### Cài trên macOS
+
+Cần macOS 11 trở lên, chạy được cả máy chip Apple lẫn Intel.
+
+1. Mở [**trang tải bản macOS**](https://github.com/mhhmaple/MapLyric/releases/tag/macOS), bấm **MapLyric-macOS.zip** ở mục **Assets**, rồi bấm đúp file zip để giải nén.
+2. Kéo **MapLyric** vào thư mục **Applications** (Ứng dụng).
+3. Mở MapLyric. App chưa được Apple xác minh nên lần đầu macOS sẽ chặn: bấm **Done**, vào **System Settings**, **Privacy & Security**, kéo xuống và bấm **Open Anyway**. Nếu máy báo app bị hỏng, chạy lệnh này trong Terminal rồi mở lại:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/MapLyric.app
    ```
 
-   Bạn cũng có thể bỏ qua bước này và dán ID vào trang cài đặt sau khi cài. Chưa có ID thì không hiện gì lên Discord.
-3. Cài:
-   - **Windows:** bấm đúp `install.bat`.
-   - **macOS:** mở Terminal tại thư mục `pc`, chạy `sh install.sh`.
+4. Khi macOS hỏi quyền điều khiển Spotify hoặc Music thì bấm **OK**. Lỡ bấm từ chối thì app có nút mở đúng trang để bật lại.
+5. Muốn app tự mở cùng máy thì vào **Cài đặt**, bật **Tự chạy khi mở máy**.
 
-Lần đầu build mất vài phút. Xong sẽ có dòng báo đã cài và MapLyric chạy luôn. Muốn cập nhật hoặc đổi Application ID thì làm lại từ bước 2.
-
-**Trên macOS**, nếu máy hỏi quyền điều khiển Spotify hoặc Music thì bấm **OK**. Mặc định chỉ đọc được hai app này. Muốn đọc cả trình duyệt và app khác thì cài thêm [media-control](https://github.com/ungive/media-control):
+Mặc định chỉ đọc được Spotify và Music. Muốn đọc cả trình duyệt và app khác thì cài thêm [media-control](https://github.com/ungive/media-control):
 
 ```bash
 brew tap ungive/media-control
 brew install media-control
 ```
 
-### Cài trên Mac từng bước
-
-1. Mở Terminal và cài công cụ (chỉ lần đầu):
-
-   ```bash
-   xcode-select --install
-   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-   ```
-
-   Khi trình cài Rust hỏi thì nhấn Enter để chọn mặc định. Xong thì đóng Terminal rồi mở lại.
-2. [Tải mã nguồn](../../archive/refs/heads/main.zip) và giải nén.
-3. Mở `pc/src/main.rs` bằng TextEdit, dán Application ID vào `CLIENT_ID` rồi lưu.
-4. Trong Terminal, gõ `cd ` (có dấu cách), kéo thư mục `pc` vào cửa sổ, nhấn Enter, rồi chạy:
-
-   ```bash
-   sh install.sh
-   ```
-
-5. Mở app Discord và phát nhạc. Nếu macOS hỏi quyền điều khiển Music hoặc Spotify thì bấm **OK**.
-
 ### Sử dụng
 
 Mở Discord, phát nhạc là lyric tự lên. Dừng nhạc thì trạng thái biến mất.
 
-MapLyric có icon tròn màu hồng:
+- **Đang phát:** xem trước trạng thái Discord và lyric chạy theo nhạc. Bấm **Tìm lại lyric** nếu muốn tải lại, **Autosync** hoặc **Chỉnh tay** nếu lyric bị lệch.
+- **Cài đặt:** đổi tên, tên trạng thái, ảnh lớn, Application ID và ngôn ngữ (Tiếng Việt hoặc English).
+- **Hướng dẫn:** cách dùng, xem ngay trong app.
+- **Công tắc ở góc trên:** bật, tắt hiện lên Discord.
 
-- **Windows:** ở khay hệ thống, cạnh đồng hồ (có thể nằm trong mũi tên `^`). Menu có **Cài đặt**, **Đổi tên**, **Đổi ảnh**, **Mở thư mục** và **Thoát**.
-- **macOS:** trên thanh menu, kèm dấu ♪. Menu có **Cài đặt**, **Bật, tắt** và **Thoát**.
+Đóng cửa sổ thì MapLyric vẫn chạy ngầm. Muốn mở lại, bấm icon tròn màu hồng ở khay hệ thống (Windows, có thể nằm trong mũi tên `^`) hoặc trên thanh menu (macOS). Muốn tắt hẳn, chọn **Thoát** ở icon đó hoặc trong **Cài đặt**.
 
-### Trang cài đặt
+### Căn lyric cho khớp
 
-Chọn **Cài đặt** từ icon, hoặc mở `http://127.0.0.1:47653` trên chính máy đó. Tại đây bạn có thể:
+**Autosync**, dùng khi lyric lệch, ví dụ nghe video có đoạn mở đầu dài:
 
-- bật, tắt hiện lên Discord
-- chọn ngôn ngữ (Tiếng Việt hoặc English)
-- đổi tên, ảnh lớn, độ lệch lyric, app cần ẩn và Application ID
-- thoát MapLyric
+1. Bấm **Autosync** ở trang **Đang phát**.
+2. Ca sĩ vừa cất giọng ở câu nào thì bấm ngay câu đó trong danh sách.
+3. Câu tô hồng chạy đúng theo nhạc thì bấm **Xong**. Chưa đúng thì **Căn lại** hoặc **Hoàn tác**.
 
-Ảnh dán bằng link được xem trước ngay. Link không tải được thì trang báo lỗi và không cho lưu. Ảnh xem được trên trang vẫn có thể không hiện trên Discord, lúc đó hãy dùng link khác.
+App nhớ cho từng bài, lần sau tự khớp. App cũng tự chọn bản lyric có độ dài khớp nhất và tự giữ nhịp khi trình phát báo sai vị trí.
 
-Mở lại sau khi thoát: **Windows** mở **MapLyric** trong Start Menu, **macOS** mở `MapLyric.command` trong thư mục `~/Applications`.
+**Chỉnh tay**, dùng khi chỉ còn lệch một chút:
+
+| Bạn thấy | Bấm |
+| --- | --- |
+| Lyric chạy trước nhạc | −0,5 hoặc −0,1 |
+| Lyric chạy sau nhạc | +0,5 hoặc +0,1 |
+| Trong app đúng nhưng trên Discord tới muộn | tăng **Độ trễ của Discord** |
+| Trong app đúng nhưng trên Discord tới sớm | giảm **Độ trễ của Discord** |
+
+**Độ trễ của Discord** dùng cho mọi bài, mặc định 1,5 giây. Discord giới hạn số lần cập nhật nên bài hát nhanh có thể bị bỏ bớt vài câu.
+
+### Đổi tên và ảnh
+
+**Tên trạng thái:** phần sau chữ "Listening to" trên Discord. Có thể ghi `{song}`, `{artist}` hoặc `{app}` để tự điền theo bài đang nghe.
+
+**Đổi ảnh lớn:** trong **Cài đặt**, bấm **Chọn ảnh từ máy**, kéo và phóng to cho vừa khung rồi bấm **Tải lên và dùng**. Ảnh GIF vẫn chuyển động. Bạn cũng có thể dán link ảnh, hoặc ghi tên ảnh trong ứng dụng Discord của bạn.
+
+> [!WARNING]
+> Discord chỉ hiện ảnh có link công khai, nên ảnh chọn từ máy sẽ được đưa lên freeimage.host (dự phòng là catbox.moe, pomf.lain.la, qu.ax) và đi qua wsrv.nl. Ai có link đều xem được và bạn không tự xoá được. Đừng dùng ảnh riêng tư.
+
+**Logo app đang nghe** hiện ở góc ảnh lớn. Có sẵn logo cho Spotify, Apple Music, eSound, YouTube Music, SoundCloud, Deezer, TIDAL và các trình duyệt phổ biến.
+
+### Tự build
+
+**Windows:** cài [Rust](https://www.rust-lang.org/tools/install) (nếu trình cài hỏi thêm Visual Studio C++ Build Tools thì đồng ý), [tải mã nguồn](../../archive/refs/heads/main.zip), mở thư mục `pc` rồi bấm đúp `install.bat`.
+
+**macOS:** mở Terminal và chạy các lệnh sau. Xong thì MapLyric nằm trong `~/Applications` và tự chạy khi đăng nhập.
+
+```bash
+xcode-select --install
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+# mở lại Terminal, tải và giải nén mã nguồn, rồi vào thư mục pc
+sh install.sh
+```
+
+Bản tự build chưa có Application ID: dán vào **Cài đặt** trong app, hoặc điền vào `CLIENT_ID` ở đầu file `src/main.rs` trước khi build.
 
 ### Tuỳ chỉnh
 
-Mọi thứ nằm trong thư mục cài đặt:
+Những thứ thường dùng đều đổi được trong app. Chúng được lưu thành file trong thư mục cài đặt:
 
 - Windows: `%APPDATA%\MapLyric`
 - macOS: `~/Library/Application Support/MapLyric`
@@ -115,42 +132,45 @@ File nào chưa có thì tự tạo. Sửa xong lưu lại là có hiệu lực,
 | --- | --- |
 | `name.txt` | Tên hiện khi rê chuột vào icon nhỏ, ví dụ "Mình đang nghe trên Spotify". Tối đa 32 ký tự. |
 | `image.txt` | Ảnh lớn: link `https` tới ảnh PNG, JPG, GIF, hoặc tên ảnh trong ứng dụng Discord của bạn. Để trống thì dùng ảnh `logo`. |
+| `activity.txt` | Tên trạng thái, phần sau chữ "Listening to". |
+| `sync.json` | Độ lệch autosync đã nhớ của từng bài. |
 | `lang.txt` | Ngôn ngữ: `vi` (mặc định) hoặc `en`. |
-| `client_id.txt` | Application ID dùng thay cho ID trong mã nguồn. |
-| `offset.txt` | Chỉnh lệch lyric, tính bằng giây. `1` là sớm hơn 1 giây, `-1` là trễ hơn. |
-| `ignore.txt` | App không muốn hiện, mỗi dòng một tên, ví dụ `chrome` hoặc `vlc`. |
+| `client_id.txt` | Application ID dùng thay cho ID có sẵn trong app. |
+| `offset.txt` | Cộng thêm vào **Độ trễ của Discord**, tính bằng giây. `1` là gửi sớm hơn 1 giây. |
+| `ignore.txt` | Không bắt buộc. App mà bạn không muốn MapLyric đọc, mỗi dòng một tên, ví dụ `chrome` để video trên Chrome không hiện lên Discord. |
 | `lyrics/Tên bài - Nghệ sĩ.lrc` | Lyric của riêng bạn. Thay các ký tự `\ / : * ? " < > \|` bằng `_`. Phần tên trước `.lrc` dài quá 60 ký tự thì cắt còn 60. Phát lại bài để nạp. |
-| `cache/` | Lyric đã tải, tự xoá sau 7 ngày. Lyric sai bài thì xoá file tương ứng rồi phát lại. |
+| `cache/` | Lyric đã tải, tự xoá sau 7 ngày. Nút **Tìm lại lyric** xoá file của bài đang phát rồi tải lại. |
 
 ### Lỗi thường gặp
 
 | Hiện tượng | Cách xử lý |
 | --- | --- |
-| Không hiện gì trên Discord | Kiểm tra theo thứ tự: đã điền `CLIENT_ID` và cài lại, app Discord đang mở, **Share my activity** đã bật, trạng thái không để Ẩn. |
+| Không hiện gì trên Discord | Kiểm tra theo thứ tự: app Discord đang mở, app không báo thiếu Application ID, công tắc ở góc trên đang bật, **Share my activity** đã bật, trạng thái không để Ẩn. |
 | Hiện tên bài mà không có lyric | LRCLIB chưa có lyric đồng bộ cho bài đó, bạn có thể tự thêm file `.lrc`. Nội dung dài hơn 15 phút không được tìm lyric. |
-| Ảnh ra dấu "?" hoặc trống | Ứng dụng Discord của bạn thiếu ảnh, xem [bảng tên ảnh](#tạo-ứng-dụng-discord). Ảnh mới tải lên có thể mất vài phút mới dùng được. |
+| Ảnh ra dấu "?" hoặc trống | Chờ khoảng 10 giây. Nếu vẫn vậy, chọn lại ảnh từ máy hoặc dùng link khác. Ảnh mới thêm vào ứng dụng Discord có thể mất vài phút mới dùng được. |
+| Không tải ảnh lên được | App ghi lý do từng trang từ chối. Thử lại sau, hoặc tự tải ảnh lên một trang chứa ảnh rồi dán link vào **Cài đặt**. |
+| App báo Discord không nhận Application ID | Kiểm tra lại ID trong **Cài đặt**, hoặc xoá đi để dùng ID có sẵn. |
+| Không mở được cửa sổ | Cập nhật driver card màn hình. Phần chạy ngầm vẫn gửi lyric bình thường. |
 | Báo không tìm thấy `cargo` | Cài Rust, rồi mở lại cửa sổ hoặc khởi động lại máy. |
 | Lỗi khi build | Chạy `rustup update` rồi cài lại. |
 
 ### Gỡ cài đặt
 
-**Windows:** bấm **Thoát** ở icon khay hệ thống, xoá lối tắt MapLyric trong Start Menu, rồi chạy trong PowerShell:
+**Windows:** tắt **Tự chạy khi mở máy**, bấm **Thoát**, xoá `maplyric.exe` và thư mục `%APPDATA%\MapLyric`. Nếu cài bằng `install.bat` thì xoá thêm lối tắt trong Start Menu. Hoặc bấm **Thoát** rồi chạy trong PowerShell:
 
 ```powershell
 Remove-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" MapLyric
 Remove-Item "$env:APPDATA\MapLyric" -Recurse
 ```
 
-**macOS:**
+**macOS:** tắt **Tự chạy khi mở máy**, bấm **Thoát MapLyric**, rồi kéo MapLyric trong Applications vào Thùng rác. Muốn xoá cả cài đặt thì chạy:
 
 ```bash
-launchctl bootout "gui/$(id -u)" ~/Library/LaunchAgents/com.maple.maplyric.plist
-rm ~/Library/LaunchAgents/com.maple.maplyric.plist
-rm ~/Applications/MapLyric.command
+rm -f ~/Library/LaunchAgents/com.maple.maplyric.plist
 rm -r ~/Library/Application\ Support/MapLyric
 ```
 
-Cả hai cách đều xoá luôn cài đặt và file `.lrc` của bạn.
+Các lệnh trên xoá luôn cài đặt và file `.lrc` của bạn.
 
 ---
 
@@ -160,7 +180,7 @@ Cả hai cách đều xoá luôn cài đặt và file `.lrc` của bạn.
 
 - Android 8 trở lên
 - App Discord bản mới, cài trên cùng điện thoại và đã đăng nhập
-- App Spotify hoặc Apple Music
+- Một trong các app nhạc: Spotify, Apple Music, YouTube Music, eSound, SoundCloud, Deezer, TIDAL, Zing MP3, NhacCuaTui
 
 ### Cài đặt
 
@@ -179,15 +199,18 @@ Cả hai cách đều xoá luôn cài đặt và file `.lrc` của bạn.
 
 Phát nhạc là lyric tự lên Discord. Dừng nhạc khoảng 3 giây thì trạng thái biến mất.
 
-- **Lyric bị lệch:** bấm **Sớm hơn** hoặc **Trễ hơn** ở mục Độ lệch lyric.
+- **Lyric bị lệch:** bấm **Lyric lệch? Căn lại**, rồi bấm **Autosync** và chạm vào câu đang hát. App nhớ cho từng bài. Còn lệch một chút thì chỉnh tay bằng −0,5, −0,1, +0,1, +0,5 như [bản PC](#căn-lyric-cho-khớp).
+- **Trong app đúng nhưng trên Discord tới muộn hoặc sớm:** cũng ở màn hình đó, tăng hoặc giảm **Độ trễ của Discord**.
 - **Lyric sai bài:** bấm **Tìm lại lyric**, hoặc **Nhập file .lrc** trong lúc bài đó đang phát.
 - **Đổi ảnh:** bấm **Ảnh trên Discord**, có 3 kiểu:
   - ảnh bìa của bài đang phát, tự đổi theo bài
-  - ảnh trong máy (cắt ngay trong app) hoặc ảnh từ link
+  - ảnh trong máy (cắt ngay trong app, GIF vẫn chuyển động) hoặc ảnh từ link
   - ảnh trong ứng dụng Discord của bạn
+- **Tên trạng thái:** đổi phần sau chữ "Listening to". Ghi `{song}`, `{artist}` hoặc `{app}` để tự điền theo bài.
+- **English:** bật ở cuối mục Tuỳ chọn để đổi app sang tiếng Anh.
 
 > [!WARNING]
-> Discord chỉ hiện ảnh có link công khai, nên ảnh chọn từ máy sẽ được đưa lên catbox.moe (dự phòng là x0.at) và đi qua wsrv.nl để thu nhỏ. Ai có link đều xem được và bạn không tự xoá được. Đừng dùng ảnh riêng tư.
+> Discord chỉ hiện ảnh có link công khai, nên ảnh chọn từ máy sẽ được đưa lên freeimage.host (dự phòng là catbox.moe, pomf.lain.la, qu.ax) và đi qua wsrv.nl để thu nhỏ. Ai có link đều xem được và bạn không tự xoá được. Đừng dùng ảnh riêng tư.
 
 ### Lỗi thường gặp
 
@@ -213,21 +236,21 @@ Bấm **Xem nhật ký**, **Sao chép**, rồi [mở issue](../../issues) và d�
 
 ## Tạo ứng dụng Discord
 
-Bản PC bắt buộc có. Bản Android có sẵn rồi, chỉ cần làm khi bạn muốn đổi tên ở dòng "Listening to ..." hoặc dùng bộ ảnh riêng.
+Bản tự build bắt buộc có. Các bản tải về có sẵn rồi, chỉ cần làm khi bạn muốn dùng bộ ảnh riêng.
 
 1. Vào [Discord Developer Portal](https://discord.com/developers/applications), bấm **New Application** và đặt tên.
 2. Ở trang **General Information**, chép **Application ID**.
-3. Vào **Rich Presence**, **Art Assets**, tải ảnh lên. Bản PC cần đúng các tên này:
+3. Vào **Rich Presence**, **Art Assets**, tải ảnh lên. Bản PC tự có ảnh dự phòng, muốn thay bằng ảnh của bạn thì đặt đúng các tên này:
 
    | Tên ảnh | Dùng làm |
    | --- | --- |
-   | `logo` | ảnh lớn, và icon nhỏ khi nghe bằng app khác |
+   | `logo` | ảnh lớn mặc định, và icon nhỏ khi nghe bằng app chưa có logo |
    | `spotify` | icon nhỏ khi nghe Spotify |
    | `applemusic` | icon nhỏ khi nghe Apple Music |
    | `esound` | icon nhỏ khi nghe eSound |
 
    Bản Android dùng tên nào cũng được, bạn chọn ảnh trong app.
-4. Dán Application ID vào `CLIENT_ID` trong `pc/src/main.rs` (PC), hoặc vào mục **Discord Client ID** trong app (Android).
+4. Dán Application ID vào **Cài đặt** trong app (PC), hoặc vào mục **Discord Client ID** trong app (Android).
 
 Application ID không phải mật khẩu, để lộ cũng không sao.
 

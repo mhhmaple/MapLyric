@@ -182,8 +182,11 @@ object LrcLib {
             }
         }
 
-        fun needMore() = candidates.isEmpty() ||
-            (preferExplicit && candidates.values.all { Scoring.isCensored(it) })
+        // bản có độ dài khác hẳn thì mốc giờ cũng lệch, nên tìm tiếp bản khớp hơn
+        fun rightLength(item: LyricCandidate) =
+            duration <= 0 || item.duration == null || Math.abs(item.duration - duration) <= 5
+
+        fun needMore() = candidates.values.none { rightLength(it) && !(preferExplicit && Scoring.isCensored(it)) }
 
         add("track_name=${encode(title)}&artist_name=${encode(artist)}")
         if (needMore()) {
@@ -193,6 +196,11 @@ object LrcLib {
                 add("track_name=${encode(cleanTitle)}&artist_name=${encode(cleanArtist)}")
             }
             if (needMore()) add("q=${encode("$cleanTitle $cleanArtist".trim())}")
+            // "Nghệ sĩ - Tên bài", kiểu đặt tên của video
+            val parts = cleanTitle.split(" - ", limit = 2)
+            if (parts.size == 2 && needMore()) {
+                add("track_name=${encode(parts[1].trim())}&artist_name=${encode(parts[0].trim())}")
+            }
         }
         return Scoring.best(candidates.values.toList(), duration, preferExplicit)?.synced ?: ""
     }

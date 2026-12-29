@@ -16,14 +16,18 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import com.maplyric.app.core.Activities
+import com.maplyric.app.core.Clock
 import com.maplyric.app.core.Config
 import com.maplyric.app.core.Covers
 import com.maplyric.app.core.ExternalImages
 import com.maplyric.app.core.Lrc
 import com.maplyric.app.core.LyricResult
 import com.maplyric.app.core.LyricsRepository
+import com.maplyric.app.core.Players
+import com.maplyric.app.core.Sync
 import com.maplyric.app.core.Track
 import com.maplyric.app.core.text
+import com.maplyric.app.core.tr
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.ExecutorService
@@ -48,6 +52,7 @@ class PresenceService : Service() {
         val source: String,
         val largeImage: String,
         val smallImage: String?,
+        val name: String,
     )
 
     // Chỉ dùng trên luồng xử lý
@@ -84,6 +89,7 @@ class PresenceService : Service() {
     private var imageNote = ""
     private val covers = HashMap<Song, String>() // rỗng = đã tìm mà không có
     private var notificationText = ""
+    private val songClock = Clock()
 
     private val tick = Runnable { step() }
 
@@ -102,13 +108,13 @@ class PresenceService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MapLyric:sync")
             .also { it.setReferenceCounted(false) }
 
-        val channel = NotificationChannel(CHANNEL, "MapLyric đang chạy", NotificationManager.IMPORTANCE_LOW)
+        val channel = NotificationChannel(CHANNEL, tr("MapLyric đang chạy", "MapLyric is running"), NotificationManager.IMPORTANCE_LOW)
         channel.setShowBadge(false)
         notifications().createNotificationChannel(channel)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = buildNotification("Đang chờ nhạc", "Mở Spotify hoặc Apple Music")
+        val notification = buildNotification(tr("Đang chờ nhạc", "Waiting for music"), tr("Mở app nhạc và phát một bài", "Play a song in your music app"))
         try {
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -231,7 +237,7 @@ class PresenceService : Service() {
     private fun checkSilence(clock: Long) {
         if (pendingNonce.isEmpty() || accepted == false || clock - waitingSince < ANSWER_TIMEOUT_MS) return
         accepted = false
-        problem = "Discord không trả lời"
+        problem = tr("Discord không trả lời", "Discord does not answer")
         AppLog.add("Discord không trả lời lần gửi gần nhất")
     }
 
@@ -245,7 +251,7 @@ class PresenceService : Service() {
             if (activity != null && testUntil == 0L) checkImage(activity)
         } else {
             accepted = false
-            problem = "Discord từ chối: $error"
+            problem = tr("Discord từ chối", "Discord refused") + ": $error"
             AppLog.add(problem)
             if (testUntil == 0L && simplify < Activities.SIMPLEST) {
                 simplify++
@@ -258,6 +264,7 @@ class PresenceService : Service() {
     /** Trả về true nếu vẫn nên kiểm tra nhanh (vừa mới dừng). */
     private fun onSilence(granted: Boolean): Boolean {
         val clock = SystemClock.elapsedRealtime()
+        songClock.pause(clock)
         if (notPlayingSince == 0L) notPlayingSince = clock
         val quietFor = clock - notPlayingSince
         // Lúc chuyển bài app nhạc hay ngắt chừng 1 giây, chờ chút để khỏi nháy trạng thái.
@@ -279,8 +286,9 @@ class PresenceService : Service() {
             rpc.disconnect()
         }
         showNotification(
-            if (granted) "Đang chờ nhạc" else "Thiếu quyền đọc bài hát",
-            if (granted) "Mở Spotify hoặc Apple Music" else "Mở MapLyric để cấp quyền",
+            if (granted) tr("Đang chờ nhạc", "Waiting for music") else tr("Thiếu quyền đọc bài hát", "Permission needed"),
+            if (granted) tr("Mở app nhạc và phát một bài", "Play a song in your music app")
+            else tr("Mở MapLyric để cấp quyền", "Open MapLyric to allow it"),
         )
         publish(null, -1)
         return false
@@ -315,20 +323,27 @@ class PresenceService : Service() {
         val largeImage = sendableImage(wanted)
         val smallImage = if (prefs.showSourceIcon && externalTry != ExternalImages.WITHOUT_ICON) sourceIcon(now.source) else null
 
-        val index = Lrc.currentIndex(result.cues, now.position + prefs.offset)
+        val key = Sync.key(now.title, now.artist)
+        val position = songClock.read(key, now.position, clock)
+        AppState.setPosition(position, clock)
+        val shift = prefs.shift(key)
+        // giao diện hiện câu đang hát, Discord nhận câu sắp hát để bù độ trễ
+        val heard = Lrc.currentIndex(result.cues, position + shift, 0.0)
+        val index = Lrc.currentIndex(result.cues, position + shift, prefs.discordDelay)
         val lyric = result.cues.getOrNull(index)?.text?.ifEmpty { null }
         val hasLyrics = result.cues.any { it.text.isNotEmpty() }
-        publish(now, index, wanted)
+        val name = activityName(now)
+        publish(now, heard, wanted, shift, name)
         val songText = Activities.songText(now.title, now.artist)
         if (lyric != null) showNotification(lyric, songText) else showNotification(now.title, now.artist)
 
         // Chờ lyric và ảnh bìa một chút để khỏi tốn một lượt gửi chỉ có tên bài.
         if ((loading || coverLoading || imagesLoading) && clock - songSince < LYRIC_WAIT_MS) return
-        send(now, Shown(current, lyric, hasLyrics, now.source, largeImage, smallImage), clock)
+        send(now, position, Shown(current, lyric, hasLyrics, now.source, largeImage, smallImage, name), clock)
     }
 
-    private fun send(now: NowPlaying, next: Shown, clock: Long) {
-        val startMs = System.currentTimeMillis() - (now.position * 1000).toLong()
+    private fun send(now: NowPlaying, position: Double, next: Shown, clock: Long) {
+        val startMs = System.currentTimeMillis() - (position * 1000).toLong()
         val seeked = Math.abs(startMs - shownStartMs) > SEEK_DRIFT_MS // tua bài thì sửa lại thanh thời gian
         if (next == shown && !seeked) return
         if (!rpc.isReady) return
@@ -349,7 +364,7 @@ class PresenceService : Service() {
                 listener = prefs.listenerName,
                 largeImage = next.largeImage,
                 smallImage = next.smallImage,
-                name = appName(),
+                name = next.name,
             ),
             simplify,
         )
@@ -389,13 +404,19 @@ class PresenceService : Service() {
     private fun appName(): String =
         if (prefs.customClientId.isEmpty()) DEFAULT_NAME else prefs.appName(prefs.clientId).ifEmpty { DEFAULT_NAME }
 
+    /** Tên người dùng đặt, không có thì dùng tên ứng dụng Discord. */
+    private fun activityName(now: NowPlaying): String {
+        val name = Activities.fillName(prefs.activityName, now.title, now.artist, now.source)
+        return if (name.isEmpty()) appName() else Activities.field(name)
+    }
+
     /** Ứng dụng của người dùng có thể không có ảnh "spotify"; gửi tên ảnh không tồn tại sẽ ra dấu "?". */
-    private fun sourceIcon(source: String): String? = images[SOURCE_ICONS[source]] ?: DEFAULT_ICONS[source]
+    private fun sourceIcon(source: String): String? = images[Players.ASSETS[source]] ?: Players.LOGOS[source]
 
     /** Ảnh đã chọn trong ứng dụng Discord; nếu ứng dụng không có thì lấy ảnh khác, cuối cùng là để trống. */
     private fun portalImage(): String = images[prefs.imageAsset]
         ?: images[Prefs.DEFAULT_ASSET]
-        ?: images.toSortedMap().entries.firstOrNull { it.key !in SOURCE_ICONS.values }?.value
+        ?: images.toSortedMap().entries.firstOrNull { it.key !in Players.ASSETS.values }?.value
         ?: ""
 
     /** Đổi ảnh muốn hiện thành ảnh nên gửi, tuỳ các lần trước Discord có tải được không. */
@@ -462,7 +483,10 @@ class PresenceService : Service() {
         checkingImage = ""
         if (externalTry >= ExternalImages.GIVE_UP) {
             externalDone = true
-            imageNote = "Discord không tải được ảnh này nên đang tạm dùng ảnh trong ứng dụng Discord."
+            imageNote = tr(
+                "Discord không tải được ảnh này nên đang tạm dùng ảnh trong ứng dụng Discord.",
+                "Discord could not load this image, so an image of your Discord application is used for now.",
+            )
             AppLog.add(imageNote)
         }
         shown = null
@@ -540,7 +564,7 @@ class PresenceService : Service() {
         }
     }
 
-    private fun publish(now: NowPlaying?, index: Int, image: String = "") {
+    private fun publish(now: NowPlaying?, index: Int, image: String = "", shift: Double = 0.0, name: String = "") {
         AppState.publish(
             Snapshot(
                 running = true,
@@ -552,6 +576,8 @@ class PresenceService : Service() {
                 origin = result.origin,
                 cues = result.cues,
                 index = index,
+                shift = shift,
+                name = name,
                 needsOpen = rpc.needsOpen,
                 discord = if (rpc.isReady) problem else rpc.status,
                 accepted = if (rpc.isReady) accepted else false,
@@ -569,7 +595,11 @@ class PresenceService : Service() {
         if (key == notificationText) return
         notificationText = key
         val notification = if (rpc.needsOpen) {
-            buildNotification("Chạm để mở Discord", "Discord cần được mở lên thì lyric mới hiện", true)
+            buildNotification(
+                tr("Chạm để mở Discord", "Tap to open Discord"),
+                tr("Discord cần được mở lên thì lyric mới hiện", "Discord must be opened before lyrics can show"),
+                true,
+            )
         } else {
             buildNotification(title, text)
         }
@@ -594,7 +624,7 @@ class PresenceService : Service() {
             .setShowWhen(false)
             .addAction(
                 Notification.Action.Builder(
-                    Icon.createWithResource(this, R.drawable.ic_notification), "Tắt", stop,
+                    Icon.createWithResource(this, R.drawable.ic_notification), tr("Tắt", "Turn off"), stop,
                 ).build(),
             )
             .build()
@@ -610,15 +640,7 @@ class PresenceService : Service() {
         const val ACTION_CONNECT = "com.maplyric.app.CONNECT"
         const val ACTION_RELEASE = "com.maplyric.app.RELEASE"
 
-        private val SOURCE_ICONS = mapOf("Spotify" to "spotify", "Apple Music" to "applemusic")
-
         private const val DEFAULT_NAME = "MapLyric"
-
-        /** Icon lấy từ ứng dụng MapLyric gốc, cho người dùng ứng dụng Discord riêng. */
-        private val DEFAULT_ICONS = mapOf(
-            "Spotify" to "https://cdn.discordapp.com/app-assets/${Config.DEFAULT_CLIENT_ID}/1586734013026930748.png",
-            "Apple Music" to "https://cdn.discordapp.com/app-assets/${Config.DEFAULT_CLIENT_ID}/1586733725826154696.png",
-        )
 
         private const val IMAGE_CHECK_MS = 4_000L
         private const val IDLE_INTERVAL_MS = 2_000L

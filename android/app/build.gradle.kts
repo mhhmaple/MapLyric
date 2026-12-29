@@ -11,8 +11,8 @@ android {
         applicationId = "com.maplyric.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "1.5.1"
+        versionCode = 10
+        versionName = "1.6.0"
     }
 
     // Khoá ký riêng không nằm trong kho. Có file này thì bản tự build cài đè được lên APK phát hành,

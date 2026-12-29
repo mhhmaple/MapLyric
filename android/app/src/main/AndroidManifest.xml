@@ -48,6 +48,12 @@
             android:label="@string/guide_title" />
 
         <activity
+            android:name=".SyncActivity"
+            android:exported="false"
+            android:label="@string/sync_title"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".ImageActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"

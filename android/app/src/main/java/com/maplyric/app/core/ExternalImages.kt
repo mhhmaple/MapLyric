@@ -8,6 +8,7 @@ import java.io.IOException
  */
 object ExternalImages {
     private const val PREFIX = "mp:external/"
+    private const val PROXY = "https://wsrv.nl/"
 
     /** Các cách gửi, thử lần lượt tới khi Discord tải được ảnh. */
     const val FIRST = 0            // ảnh bìa: link gốc; ảnh khác: bản thu nhỏ qua wsrv.nl
@@ -20,13 +21,18 @@ object ExternalImages {
 
     enum class Result { OK, BROKEN, UNKNOWN }
 
+    /** Link chỉ hiện phần đã cắt của ảnh động; wsrv.nl cắt giùm vì Android không tự nén lại GIF được. */
+    fun cropped(url: String, left: Int, top: Int, side: Int): String =
+        "$PROXY?url=${encode(url)}&cx=$left&cy=$top&cw=$side&ch=$side&precrop&w=256&h=256&n=-1"
+
     fun variant(url: String, attempt: Int): String {
+        if (url.startsWith(PROXY)) return url
         val directAttempt = if (COVER_HOSTS.any { it in url }) FIRST else SECOND
         if (attempt == directAttempt) return url
         // Thu nhỏ và cắt vuông: ảnh gốc quá lớn thì Discord không hiện được. n=-1 giữ mọi khung của GIF.
         val animated = url.substringBefore('?').endsWith(".gif", ignoreCase = true)
         val size = if (animated) "&w=256&h=256&n=-1" else "&w=512&h=512"
-        val proxied = "https://wsrv.nl/?url=${encode(url)}$size&fit=cover"
+        val proxied = "$PROXY?url=${encode(url)}$size&fit=cover"
         return if (Covers.isUsable(proxied)) proxied else url
     }
 

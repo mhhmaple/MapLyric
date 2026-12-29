@@ -7,6 +7,7 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.SystemClock
+import com.maplyric.app.core.Players
 
 class NowPlaying(
     val title: String,
@@ -18,7 +19,7 @@ class NowPlaying(
     val mediaId: String,   // mã bài, Spotify dùng dạng "spotify:track:..."
 )
 
-/** Theo dõi phiên phát của Spotify và Apple Music. Mọi hàm chạy trên luồng của [handler]. */
+/** Theo dõi phiên phát của các app trong [Players]. Mọi hàm chạy trên luồng của [handler]. */
 class MediaWatcher(
     private val context: Context,
     private val handler: Handler,
@@ -96,7 +97,7 @@ class MediaWatcher(
 
     private fun track(controllers: List<MediaController>) {
         val wanted = controllers.mapNotNull { controller ->
-            SOURCES[controller.packageName]?.let { controller to it }
+            Players.PACKAGES[controller.packageName]?.let { controller to it }
         }
         val tokens = wanted.map { it.first.sessionToken }
         for (item in tracked.filter { it.controller.sessionToken !in tokens }) {
@@ -118,9 +119,8 @@ class MediaWatcher(
             lastRefresh = now
             for (item in tracked) item.state = item.controller.playbackState
         }
-        val item = tracked.firstOrNull {
-            it.state?.state == PlaybackState.STATE_PLAYING && it.title.isNotEmpty()
-        } ?: return null
+        val item = tracked.filter { it.state?.state == PlaybackState.STATE_PLAYING && it.title.isNotEmpty() }
+            .minByOrNull { Players.ORDER.indexOf(it.source) } ?: return null
         val state = item.state ?: return null
 
         // Vị trí chỉ được cập nhật thỉnh thoảng nên cộng thêm thời gian đã trôi qua.
@@ -146,11 +146,6 @@ class MediaWatcher(
             MediaMetadata.METADATA_KEY_ALBUM_ART_URI,
             MediaMetadata.METADATA_KEY_ART_URI,
             MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI,
-        )
-        private val SOURCES = mapOf(
-            "com.spotify.music" to "Spotify",
-            "com.spotify.lite" to "Spotify",
-            "com.apple.android.music" to "Apple Music",
         )
     }
 }

@@ -116,10 +116,10 @@ object Lrc {
     }
 
     /** Vị trí cụm lyric hiện tại, -1 nếu chưa tới câu đầu tiên. */
-    fun currentIndex(cues: List<Cue>, position: Double): Int {
+    fun currentIndex(cues: List<Cue>, position: Double, lead: Double = Config.LEAD): Int {
         var current = -1
         for (index in cues.indices) {
-            if (cues[index].time <= position + Config.LEAD) current = index else break
+            if (cues[index].time <= position + lead) current = index else break
         }
         return current
     }

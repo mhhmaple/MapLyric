@@ -11,7 +11,7 @@ object Activities {
     class Content(
         val title: String,
         val artist: String,
-        val source: String,      // "Spotify" hoặc "Apple Music"
+        val source: String,      // xem Players
         val lyric: String?,      // null = nhạc dạo / đoạn đệm / không có lyric
         val hasLyrics: Boolean,
         val startMs: Long,
@@ -26,6 +26,10 @@ object Activities {
 
     /** Discord từ chối chữ ngắn hơn 2 ký tự nên câu 1 ký tự được thêm nốt nhạc. */
     fun field(text: String): String = truncateUtf8(if (text.length < 2) "$text ♪" else text)
+
+    /** Tên sau chữ "Listening to"; {song}, {artist}, {app} được điền theo bài. */
+    fun fillName(template: String, title: String, artist: String, source: String): String =
+        template.replace("{song}", title).replace("{artist}", artist).replace("{app}", source).trim()
 
     /** Mức rút gọn cao nhất: chỉ còn tên, loại và hai dòng chữ. */
     const val SIMPLEST = 3
@@ -43,16 +47,13 @@ object Activities {
             content.hasLyrics -> Config.INSTRUMENTAL_TEXT
             else -> null
         }
-        val apple = content.source == "Apple Music"
-        val query = encode("${content.title} ${content.artist}".trim())
-        val url = if (apple) "https://music.apple.com/us/search?term=$query"
-        else "https://open.spotify.com/search/$query"
+        val url = Players.searchUrl(content.source, encode("${content.title} ${content.artist}".trim()))
 
         val timestamps = JSONObject().put("start", content.startMs)
         if (content.durationMs > 0) timestamps.put("end", content.startMs + content.durationMs)
 
-        val hover = if (content.listener.isEmpty()) "Đang nghe trên ${content.source}"
-        else "${content.listener} đang nghe trên ${content.source}"
+        val hover = if (content.listener.isEmpty()) tr("Đang nghe trên", "Listening on") + " ${content.source}"
+        else content.listener + tr(" đang nghe trên ", " is listening on ") + content.source
         val activity = JSONObject()
             .put("name", content.name)
             .put("type", TYPE_LISTENING)
@@ -82,8 +83,8 @@ object Activities {
     fun test(): JSONObject = JSONObject()
         .put("name", "MapLyric")
         .put("type", TYPE_LISTENING)
-        .put("details", "Gửi thử từ MapLyric")
-        .put("state", "Thấy dòng này là đã kết nối được")
+        .put("details", tr("Gửi thử từ MapLyric", "Test from MapLyric"))
+        .put("state", tr("Thấy dòng này là đã kết nối được", "If you see this, it works"))
 
     /** activity = null để xoá trạng thái. App Android gửi pid 0 giống Social SDK. */
     fun frame(activity: JSONObject?, nonce: String): String = JSONObject()

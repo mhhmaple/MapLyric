@@ -3,7 +3,9 @@ package com.maplyric.app
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.maplyric.app.core.Cue
+import com.maplyric.app.core.Lang
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -12,6 +14,7 @@ import java.util.Locale
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        Lang.english = Prefs(this).english
         AppLog.open(File(filesDir, "log.txt"))
         val crashFile = File(filesDir, "crash.txt")
         if (crashFile.exists()) {
@@ -64,7 +67,12 @@ data class Snapshot(
     val loading: Boolean = false,
     val origin: String = "",
     val cues: List<Cue> = emptyList(),
+    /** Câu đang được hát. */
     val index: Int = -1,
+    /** Độ lệch autosync của bài này, giây. */
+    val shift: Double = 0.0,
+    /** Tên hiện sau chữ "Listening to". */
+    val name: String = "",
     val discord: String = "",
     /** null = chưa có câu trả lời, true = Discord đã nhận, false = có vấn đề (xem [discord]). */
     val accepted: Boolean? = null,
@@ -85,6 +93,17 @@ object AppState {
     @Volatile
     var snapshot = Snapshot()
         private set
+
+    // Vị trí đổi liên tục nên để riêng, khỏi vẽ lại giao diện mỗi nửa giây.
+    @Volatile
+    private var mark = Pair(0.0, 0L)
+
+    fun setPosition(seconds: Double, at: Long) {
+        mark = Pair(seconds, at)
+    }
+
+    /** Vị trí bài hát ngay lúc này, giây. */
+    fun position(): Double = mark.let { (seconds, at) -> seconds + (SystemClock.elapsedRealtime() - at) / 1000.0 }
 
     /** Chỉ gán từ luồng chính. */
     var listener: ((Snapshot) -> Unit)? = null

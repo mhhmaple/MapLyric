@@ -2,7 +2,6 @@ package com.maplyric.app
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -24,9 +23,11 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import com.maplyric.app.core.Config
-import java.util.Locale
+import com.maplyric.app.core.Lang
+import com.maplyric.app.core.Sync
+import com.maplyric.app.core.tr
 
-class MainActivity : Activity() {
+class MainActivity : Screen() {
     private lateinit var prefs: Prefs
 
     /** Bài lúc bấm "Nhập file .lrc", vì chọn file xong có thể đã sang bài khác. */
@@ -45,10 +46,11 @@ class MainActivity : Activity() {
         click(R.id.media_blocked) { explainRestricted() }
         click(R.id.battery_allow) { requestBattery() }
         click(R.id.discord_store) { openDiscordStore() }
-        click(R.id.offset_earlier) { changeOffset(0.5f) }
-        click(R.id.offset_later) { changeOffset(-0.5f) }
+        click(R.id.open_sync) { startActivity(Intent(this, SyncActivity::class.java)) }
+        click(R.id.open_sync_stage) { startActivity(Intent(this, SyncActivity::class.java)) }
         click(R.id.import_lrc) { pickLrc() }
         click(R.id.reload) { reloadLyrics() }
+        click(R.id.edit_activity) { editActivity() }
         click(R.id.edit_name) { editName() }
         click(R.id.edit_client) { editClientId() }
         click(R.id.edit_image) { startActivity(Intent(this, ImageActivity::class.java)) }
@@ -64,9 +66,15 @@ class MainActivity : Activity() {
 
         toggle(R.id.explicit).setOnClickListener {
             prefs.preferExplicit = toggle(R.id.explicit).isChecked
-            toast("Áp dụng cho bài chưa có trong cache")
+            toast(tr("Áp dụng cho bài chưa có trong cache", "Applies to songs that are not saved yet"))
         }
         toggle(R.id.netease).setOnClickListener { prefs.useNetEase = toggle(R.id.netease).isChecked }
+        toggle(R.id.english).setOnClickListener {
+            prefs.english = toggle(R.id.english).isChecked
+            Lang.english = prefs.english
+            if (prefs.enabled) PresenceService.start(this, PresenceService.ACTION_REFRESH)
+            recreate()
+        }
     }
 
     private val stateListener: (Snapshot) -> Unit = { render(it) }
@@ -101,19 +109,15 @@ class MainActivity : Activity() {
     private fun renderSettings() {
         toggle(R.id.explicit).isChecked = prefs.preferExplicit
         toggle(R.id.netease).isChecked = prefs.useNetEase
-        label(R.id.name_value).text = prefs.listenerName.ifEmpty { "Đang để trống" }
-        label(R.id.client_value).text = prefs.customClientId.ifEmpty { "Đang để trống, dùng ứng dụng MapLyric có sẵn" }
+        label(R.id.name_value).text = prefs.listenerName.ifEmpty { tr("Đang để trống", "Empty") }
+        label(R.id.client_value).text = prefs.customClientId.ifEmpty { tr("Đang để trống, dùng ứng dụng MapLyric có sẵn", "Empty, uses the built-in MapLyric application") }
         label(R.id.image_value).text = when (prefs.imageMode) {
-            Prefs.IMAGE_COVER -> "Ảnh bìa của bài đang phát"
-            Prefs.IMAGE_URL -> "Ảnh riêng của bạn"
-            else -> "Ảnh “${prefs.imageAsset}”"
+            Prefs.IMAGE_COVER -> tr("Ảnh bìa của bài đang phát", "Cover of the current song")
+            Prefs.IMAGE_URL -> tr("Ảnh riêng của bạn", "Your own image")
+            else -> tr("Ảnh “${prefs.imageAsset}”", "Image “${prefs.imageAsset}”")
         }
-        val offset = prefs.offset
-        label(R.id.offset_value).text = when {
-            offset > 0 -> String.format(Locale.US, "Hiện sớm hơn %.1f giây", offset)
-            offset < 0 -> String.format(Locale.US, "Hiện trễ hơn %.1f giây", -offset)
-            else -> "Mặc định"
-        }
+        label(R.id.activity_value).text = prefs.activityName.ifEmpty { tr("Đang để trống", "Empty") }
+        toggle(R.id.english).isChecked = prefs.english
 
         val needMedia = !MusicListener.isGranted(this)
         val needBattery = !getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
@@ -135,15 +139,27 @@ class MainActivity : Activity() {
             .filter { it.isNotEmpty() }.joinToString("  ·  ")
         show(R.id.song, state.hasSong)
         show(R.id.song_info, state.hasSong)
+        label(R.id.activity_name).text = "Listening to ${state.name}"
+        show(R.id.activity_name, state.hasSong)
+        show(R.id.open_sync_stage, state.hasLyrics)
+        val shift = if (state.hasSong) prefs.shift(Sync.key(state.title, state.artist)) else 0.0
+        setIfChanged(
+            R.id.sync_value,
+            when {
+                !state.hasSong -> tr("Autosync và chỉnh độ trễ", "Autosync and delay")
+                shift == 0.0 -> tr("Bài này: giữ nguyên bản gốc", "This song: original timing")
+                else -> tr("Bài này: ", "This song: ") + Lang.shift(shift)
+            },
+        )
 
         val current = state.cues.getOrNull(state.index)?.text.orEmpty()
         val now = when {
-            !state.running -> "Đang tắt"
-            state.testing -> "Đang gửi thử"
-            !MusicListener.isGranted(this) -> "Chưa đọc được nhạc"
-            !state.hasSong -> "Phát một bài trên Spotify hoặc Apple Music"
-            state.loading -> "Đang tìm lyric…"
-            !state.hasLyrics -> "Bài này không có lyric đồng bộ"
+            !state.running -> tr("Đang tắt", "Turned off")
+            state.testing -> tr("Đang gửi thử", "Sending a test")
+            !MusicListener.isGranted(this) -> tr("Chưa đọc được nhạc", "Cannot read the music yet")
+            !state.hasSong -> tr("Mở app nhạc và phát một bài", "Play a song in your music app")
+            state.loading -> tr("Đang tìm lyric…", "Looking for lyrics…")
+            !state.hasLyrics -> tr("Bài này không có lyric đồng bộ", "This song has no synced lyrics")
             current.isEmpty() -> Config.INSTRUMENTAL_TEXT
             else -> current
         }
@@ -156,13 +172,13 @@ class MainActivity : Activity() {
         show(R.id.connect, state.running && state.needsOpen)
         val status = label(R.id.discord_status)
         status.text = when {
-            !state.running -> "Gạt công tắc phía trên để bắt đầu"
-            state.needsOpen -> "Discord bản mới phải được mở lên thì trạng thái mới hiện."
-            !state.hasSong && !state.testing -> "Discord sẽ được cập nhật khi có nhạc"
-            state.accepted == true && state.testing -> "Discord đã nhận. Mở hồ sơ Discord của bạn trong 30 giây để xem."
-            state.accepted == true -> "Discord đã nhận trạng thái này"
+            !state.running -> tr("Gạt công tắc phía trên để bắt đầu", "Turn on the switch above to start")
+            state.needsOpen -> tr("Discord bản mới phải được mở lên thì trạng thái mới hiện.", "Recent Discord versions must be opened before the status can show.")
+            !state.hasSong && !state.testing -> tr("Discord sẽ được cập nhật khi có nhạc", "Discord is updated when music plays")
+            state.accepted == true && state.testing -> tr("Discord đã nhận. Mở hồ sơ Discord của bạn trong 30 giây để xem.", "Discord accepted. Open your Discord profile within 30 seconds to see it.")
+            state.accepted == true -> tr("Discord đã nhận trạng thái này", "Discord accepted this status")
             state.discord.isNotEmpty() -> state.discord
-            else -> "Đang chờ Discord trả lời…"
+            else -> tr("Đang chờ Discord trả lời…", "Waiting for Discord to answer…")
         }
         status.setTextColor(getColor(if (state.accepted == true) R.color.stage_accent else R.color.stage_soft))
     }
@@ -190,30 +206,37 @@ class MainActivity : Activity() {
 
     private fun explainRepair() {
         AlertDialog.Builder(this)
-            .setTitle("Discord không hiện trạng thái?")
+            .setTitle(tr("Discord không hiện trạng thái?", "Discord shows nothing?"))
             .setMessage(
-                "Discord bản 358 trở lên hay bị kẹt: báo đã nhận nhưng không hiện gì. Cách gỡ:\n\n" +
-                    "1. Bấm “Cài đặt Discord” bên dưới, rồi bấm “Buộc dừng”.\n" +
-                    "2. Quay lại MapLyric, bấm “Mở Discord và kết nối”.\n" +
-                    "3. Chờ khoảng 10 giây rồi phát nhạc.\n\n" +
-                    "Sau đó đừng vuốt tắt Discord khỏi danh sách ứng dụng gần đây.",
+                tr(
+                    "Discord bản 358 trở lên hay bị kẹt: báo đã nhận nhưng không hiện gì. Cách gỡ:\n\n" +
+                        "1. Bấm “Cài đặt Discord” bên dưới, rồi bấm “Buộc dừng”.\n" +
+                        "2. Quay lại MapLyric, bấm “Mở Discord và kết nối”.\n" +
+                        "3. Chờ khoảng 10 giây rồi phát nhạc.\n\n" +
+                        "Sau đó đừng vuốt tắt Discord khỏi danh sách ứng dụng gần đây.",
+                    "Discord 358 and later often gets stuck: it accepts the status but shows nothing. To fix it:\n\n" +
+                        "1. Tap “Discord settings” below, then “Force stop”.\n" +
+                        "2. Come back to MapLyric and tap “Open Discord and connect”.\n" +
+                        "3. Wait about 10 seconds, then play music.\n\n" +
+                        "After that, do not swipe Discord away from recent apps.",
+                ),
             )
-            .setPositiveButton("Cài đặt Discord") { _, _ ->
+            .setPositiveButton(tr("Cài đặt Discord", "Discord settings")) { _, _ ->
                 prefs.enabled = true
                 PresenceService.start(this, PresenceService.ACTION_RELEASE)
                 open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${DiscordRpc.PACKAGE}")))
             }
-            .setNegativeButton("Đóng", null)
+            .setNegativeButton(tr("Đóng", "Close"), null)
             .show()
     }
 
     private fun sendTest() {
         if (AppState.snapshot.needsOpen) {
-            toast("Bấm “Mở Discord và kết nối” trước đã")
+            toast(tr("Bấm “Mở Discord và kết nối” trước đã", "Tap “Open Discord and connect” first"))
             return
         }
         if (!prefs.enabled) {
-            toast("Bật công tắc MapLyric trước đã")
+            toast(tr("Bật công tắc MapLyric trước đã", "Turn MapLyric on first"))
             return
         }
         PresenceService.start(this, PresenceService.ACTION_TEST)
@@ -233,16 +256,23 @@ class MainActivity : Activity() {
 
     private fun explainRestricted() {
         AlertDialog.Builder(this)
-            .setTitle("Mở khoá công tắc")
+            .setTitle(tr("Mở khoá công tắc", "Unlock the switch"))
             .setMessage(
-                "Android 13 trở lên khoá quyền này với app cài từ file APK. Cách mở:\n\n" +
-                    "1. Bấm “Cấp quyền” và thử gạt công tắc một lần để Android hiện thông báo bị chặn.\n" +
-                    "2. Quay lại đây, mở Thông tin ứng dụng.\n" +
-                    "3. Bấm dấu ⋮ ở góc trên bên phải, chọn “Cho phép cài đặt bị hạn chế”.\n" +
-                    "4. Bấm “Cấp quyền” lần nữa.",
+                tr(
+                    "Android 13 trở lên khoá quyền này với app cài từ file APK. Cách mở:\n\n" +
+                        "1. Bấm “Cấp quyền” và thử gạt công tắc một lần để Android hiện thông báo bị chặn.\n" +
+                        "2. Quay lại đây, mở Thông tin ứng dụng.\n" +
+                        "3. Bấm dấu ⋮ ở góc trên bên phải, chọn “Cho phép cài đặt bị hạn chế”.\n" +
+                        "4. Bấm “Cấp quyền” lần nữa.",
+                    "Android 13 and later blocks this permission for apps installed from an APK. To unlock it:\n\n" +
+                        "1. Tap “Allow” and try the switch once so Android shows that it is blocked.\n" +
+                        "2. Come back here and open App info.\n" +
+                        "3. Tap ⋮ in the top right corner and choose “Allow restricted settings”.\n" +
+                        "4. Tap “Allow” again.",
+                ),
             )
-            .setPositiveButton("Thông tin ứng dụng") { _, _ -> openAppInfo() }
-            .setNegativeButton("Đóng", null)
+            .setPositiveButton(tr("Thông tin ứng dụng", "App info")) { _, _ -> openAppInfo() }
+            .setNegativeButton(tr("Đóng", "Close"), null)
             .show()
     }
 
@@ -262,11 +292,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun changeOffset(delta: Float) {
-        prefs.offset = (prefs.offset + delta).coerceIn(-15f, 15f)
-        renderSettings()
-    }
-
     private fun pickLrc() {
         val song = AppState.snapshot
         if (!song.hasSong) return
@@ -278,7 +303,7 @@ class MainActivity : Activity() {
         try {
             startActivityForResult(intent, REQUEST_LRC)
         } catch (error: ActivityNotFoundException) {
-            toast("Máy không có trình chọn file")
+            toast(tr("Máy không có trình chọn file", "No file picker on this phone"))
         }
     }
 
@@ -295,10 +320,10 @@ class MainActivity : Activity() {
             false
         }
         if (saved) {
-            toast("Đã lưu lyric cho $importTitle")
+            toast(tr("Đã lưu lyric cho $importTitle", "Saved lyrics for $importTitle"))
             if (prefs.enabled) PresenceService.start(this, PresenceService.ACTION_RELOAD)
         } else {
-            toast("File này không có lyric dạng [mm:ss.xx]")
+            toast(tr("File này không có lyric dạng [mm:ss.xx]", "This file has no [mm:ss.xx] lyrics"))
         }
     }
 
@@ -306,14 +331,21 @@ class MainActivity : Activity() {
         val song = AppState.snapshot
         if (!song.hasSong) return
         AlertDialog.Builder(this)
-            .setTitle("Tìm lại lyric?")
-            .setMessage("Xoá lyric đang lưu của “${song.title}” (kể cả file .lrc bạn đã nhập) và tìm lại trên mạng.")
-            .setPositiveButton("Tìm lại") { _, _ ->
+            .setTitle(tr("Tìm lại lyric?", "Search again?"))
+            .setMessage(tr("Xoá lyric đang lưu của “${song.title}” (kể cả file .lrc bạn đã nhập) và tìm lại trên mạng.", "Delete the saved lyrics of “${song.title}”, including an imported .lrc file, and search online again."))
+            .setPositiveButton(tr("Tìm lại", "Search")) { _, _ ->
                 PresenceService.repository(this).forget(song.title, song.artist, song.durationSec)
                 PresenceService.start(this, PresenceService.ACTION_RELOAD)
             }
-            .setNegativeButton("Huỷ", null)
+            .setNegativeButton(tr("Huỷ", "Cancel"), null)
             .show()
+    }
+
+    private fun editActivity() = editText(
+        getString(R.string.option_activity), getString(R.string.activity_help), prefs.activityName, InputType.TYPE_CLASS_TEXT,
+    ) {
+        prefs.activityName = it.trim().take(100)
+        true
     }
 
     private fun editName() = editText(getString(R.string.option_name), null, prefs.listenerName, InputType.TYPE_CLASS_TEXT) {
@@ -325,7 +357,7 @@ class MainActivity : Activity() {
         editText(getString(R.string.option_client), getString(R.string.client_help), prefs.customClientId, InputType.TYPE_CLASS_NUMBER) {
             val id = it.trim()
             val valid = id.isEmpty() || (id.length in 17..20 && id.toLongOrNull() != null)
-            if (valid) prefs.customClientId = id else toast("Client ID gồm 17 đến 20 chữ số, hoặc để trống")
+            if (valid) prefs.customClientId = id else toast(tr("Client ID gồm 17 đến 20 chữ số, hoặc để trống", "A Client ID has 17 to 20 digits, or leave it empty"))
             valid
         }
 
@@ -333,7 +365,7 @@ class MainActivity : Activity() {
         val input = EditText(this)
         input.inputType = type
         input.setText(value)
-        input.hint = "Để trống cũng được"
+        input.hint = tr("Để trống cũng được", "Can be left empty")
         input.setSelection(value.length)
         val box = FrameLayout(this)
         val margin = (20 * resources.displayMetrics.density).toInt()
@@ -343,13 +375,13 @@ class MainActivity : Activity() {
             .setTitle(title)
             .setMessage(message)
             .setView(box)
-            .setPositiveButton("Lưu") { _, _ ->
+            .setPositiveButton(tr("Lưu", "Save")) { _, _ ->
                 if (save(input.text.toString())) {
                     renderSettings()
                     if (prefs.enabled) PresenceService.start(this, PresenceService.ACTION_REFRESH)
                 }
             }
-            .setNegativeButton("Huỷ", null)
+            .setNegativeButton(tr("Huỷ", "Cancel"), null)
             .create()
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         dialog.show()
@@ -357,7 +389,7 @@ class MainActivity : Activity() {
     }
 
     private fun showLog() {
-        val content = AppLog.text().ifEmpty { "Chưa có gì." }
+        val content = AppLog.text().ifEmpty { tr("Chưa có gì.", "Nothing yet.") }
         val text = TextView(this)
         text.text = content
         text.textSize = 13f
@@ -367,17 +399,17 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this)
         scroll.addView(text)
         AlertDialog.Builder(this)
-            .setTitle("Nhật ký")
+            .setTitle(tr("Nhật ký", "Log"))
             .setView(scroll)
-            .setPositiveButton("Sao chép") { _, _ ->
+            .setPositiveButton(tr("Sao chép", "Copy")) { _, _ ->
                 val version = packageManager.getPackageInfo(packageName, 0).versionName
                 val device = "MapLyric $version, Discord ${DiscordRpc.versionName(this)}\n" +
                     "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
                 getSystemService(ClipboardManager::class.java)
                     .setPrimaryClip(ClipData.newPlainText("MapLyric", "$device\n$content"))
-                toast("Đã sao chép nhật ký")
+                toast(tr("Đã sao chép nhật ký", "Log copied"))
             }
-            .setNegativeButton("Đóng", null)
+            .setNegativeButton(tr("Đóng", "Close"), null)
             .show()
     }
 

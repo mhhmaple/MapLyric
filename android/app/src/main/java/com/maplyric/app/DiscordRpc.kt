@@ -14,6 +14,7 @@ import android.os.RemoteException
 import android.os.SystemClock
 import com.maplyric.app.core.Activities
 import com.maplyric.app.core.text
+import com.maplyric.app.core.tr
 import org.json.JSONObject
 import java.util.UUID
 
@@ -52,7 +53,7 @@ class DiscordRpc(
 
     var isReady = false
         private set
-    var status = "Chưa kết nối"
+    var status = tr("Chưa kết nối", "Not connected")
         private set
 
     fun ensureConnected(clientId: String) {
@@ -67,12 +68,12 @@ class DiscordRpc(
 
         val applicationId = clientId.toLongOrNull()
         if (applicationId == null || applicationId <= 0) {
-            return fail(null, "Client ID không hợp lệ", RETRY_SLOW_MS)
+            return fail(null, tr("Client ID không hợp lệ", "Client ID is not valid"), RETRY_SLOW_MS)
         }
         val service = findService(context)
             ?: return fail(null, missingReason(context), RETRY_SLOW_MS)
 
-        setStatus("Đang kết nối…", false)
+        setStatus(tr("Đang kết nối…", "Connecting…"), false)
         val next = Link(clientId, applicationId, service.applicationInfo.uid)
         link = next
         val intent = Intent(SERVICE).setComponent(ComponentName(service.packageName, service.name))
@@ -82,7 +83,7 @@ class DiscordRpc(
         } catch (error: SecurityException) {
             false
         }
-        if (!bound) return fail(next, "Discord không cho kết nối", RETRY_SLOW_MS)
+        if (!bound) return fail(next, tr("Discord không cho kết nối", "Discord does not allow the connection"), RETRY_SLOW_MS)
         handler.postDelayed(next.timeout, READY_TIMEOUT_MS)
     }
 
@@ -93,11 +94,11 @@ class DiscordRpc(
         if (!mustOpenFirst() || findService(context) == null) return true
         if (permitAt == 0L) {
             needsOpen = true
-            setStatus("Cần mở Discord để kết nối", false)
+            setStatus(tr("Cần mở Discord để kết nối", "Open Discord to connect"), false)
             return false
         }
         if (SystemClock.elapsedRealtime() < permitAt) {
-            setStatus("Đang chờ Discord khởi động…", false)
+            setStatus(tr("Đang chờ Discord khởi động…", "Waiting for Discord to start…"), false)
             return false
         }
         return true
@@ -108,7 +109,7 @@ class DiscordRpc(
         disconnect()
         permitAt = SystemClock.elapsedRealtime() + delay
         needsOpen = false
-        setStatus("Đang chờ Discord khởi động…", false)
+        setStatus(tr("Đang chờ Discord khởi động…", "Waiting for Discord to start…"), false)
     }
 
     /** Buông Discord ra để người dùng buộc dừng nó; không tự nối lại cho tới khi có [permit]. */
@@ -128,7 +129,7 @@ class DiscordRpc(
             sendFrame(connection, Activities.frame(activity, nonce))
             nonce
         } catch (error: Exception) { // RemoteException hoặc lỗi do Discord ném lại
-            fail(current, "Mất kết nối Discord", RETRY_FAST_MS)
+            fail(current, tr("Mất kết nối Discord", "Lost the connection to Discord"), RETRY_FAST_MS)
             null
         }
     }
@@ -137,7 +138,7 @@ class DiscordRpc(
         link?.close()
         link = null
         retryAt = 0L
-        setStatus("Chưa kết nối", false)
+        setStatus(tr("Chưa kết nối", "Not connected"), false)
     }
 
     /** Thử lại ngay ở lần kiểm tra kế tiếp. */
@@ -170,7 +171,7 @@ class DiscordRpc(
         private var closed = false
         val timeout = Runnable {
             if (link === this) permitAt = 0L
-            fail(this, "Discord không phản hồi, sẽ thử lại", RETRY_FAST_MS)
+            fail(this, tr("Discord không phản hồi, sẽ thử lại", "Discord does not respond, trying again"), RETRY_FAST_MS)
         }
 
         // --- ServiceConnection: gọi trên luồng chính, chuyển về luồng xử lý ---
@@ -179,15 +180,15 @@ class DiscordRpc(
             handler.post {
                 if (closed) return@post
                 if (service == null) {
-                    fail(this, "Discord không cho kết nối", RETRY_SLOW_MS)
+                    fail(this, tr("Discord không cho kết nối", "Discord does not allow the connection"), RETRY_SLOW_MS)
                     return@post
                 }
                 try {
                     val opened = connect(service, applicationId, this)
-                    if (opened == null) fail(this, "Discord từ chối kết nối", RETRY_SLOW_MS)
+                    if (opened == null) fail(this, tr("Discord từ chối kết nối", "Discord refused the connection"), RETRY_SLOW_MS)
                     else connection = opened
                 } catch (error: Exception) {
-                    fail(this, "Lỗi kết nối Discord: ${error.message ?: error.javaClass.simpleName}", RETRY_SLOW_MS)
+                    fail(this, tr("Lỗi kết nối Discord: ${error.message ?: error.javaClass.simpleName}", "Discord connection error: ${error.message ?: error.javaClass.simpleName}"), RETRY_SLOW_MS)
                 }
             }
         }
@@ -199,7 +200,7 @@ class DiscordRpc(
         private fun lost() {
             handler.post {
                 if (link === this) permitAt = 0L // tiến trình Discord đã tắt
-                fail(this, "Discord đã bị tắt", RETRY_FAST_MS)
+                fail(this, tr("Discord đã bị tắt", "Discord was closed"), RETRY_FAST_MS)
             }
         }
 
@@ -230,14 +231,14 @@ class DiscordRpc(
                 "READY" -> {
                     handler.removeCallbacks(timeout)
                     AppLog.add("Đã kết nối Discord ${versionName(context)}.")
-                    setStatus("Đã kết nối", true)
+                    setStatus(tr("Đã kết nối", "Connected"), true)
                 }
                 "ERROR" -> {
                     val detail = message.optJSONObject("data")
                     val text = "${detail?.text("code").orEmpty()} ${detail?.text("message").orEmpty()}".trim()
                     // Trước READY là Discord từ chối app; sau READY chỉ là một lần cập nhật bị lỗi.
-                    if (isReady) onAnswer(message.text("nonce"), text.ifEmpty { "không rõ lý do" }, null)
-                    else fail(this, "Discord từ chối: $text", RETRY_SLOW_MS)
+                    if (isReady) onAnswer(message.text("nonce"), text.ifEmpty { tr("không rõ lý do", "no reason given") }, null)
+                    else fail(this, tr("Discord từ chối: $text", "Discord refused: $text"), RETRY_SLOW_MS)
                 }
                 else -> if (message.text("cmd") == "SET_ACTIVITY") onAnswer(message.text("nonce"), null, message.optJSONObject("data"))
             }
@@ -245,8 +246,8 @@ class DiscordRpc(
 
         private fun onClosed(code: Int, reason: String) {
             if (closed) return
-            if (code == INVALID_CLIENT_ID) fail(this, "Client ID không đúng (4000)", RETRY_SLOW_MS)
-            else fail(this, "Discord ngắt kết nối ($code $reason)".replace(" )", ")"), RETRY_FAST_MS)
+            if (code == INVALID_CLIENT_ID) fail(this, tr("Client ID không đúng (4000)", "Client ID is wrong (4000)"), RETRY_SLOW_MS)
+            else fail(this, tr("Discord ngắt kết nối ($code $reason)", "Discord disconnected ($code $reason)").replace(" )", ")"), RETRY_FAST_MS)
         }
 
         fun close() {
@@ -291,9 +292,9 @@ class DiscordRpc(
 
         fun missingReason(context: Context): String = try {
             context.packageManager.getPackageInfo(PACKAGE, 0)
-            "Bản Discord quá cũ, hãy cập nhật"
+            tr("Bản Discord quá cũ, hãy cập nhật", "Discord is too old, please update it")
         } catch (error: PackageManager.NameNotFoundException) {
-            "Chưa cài app Discord"
+            tr("Chưa cài app Discord", "The Discord app is not installed")
         }
 
         private fun connect(service: IBinder, applicationId: Long, callback: IBinder): IBinder? =

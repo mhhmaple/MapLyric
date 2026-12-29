@@ -2,10 +2,13 @@ package com.maplyric.app
 
 import android.content.Context
 import com.maplyric.app.core.Config
+import com.maplyric.app.core.Sync
 import org.json.JSONObject
 
 class Prefs(context: Context) {
     private val store = context.applicationContext.getSharedPreferences("maplyric", Context.MODE_PRIVATE)
+
+    private val shifts = context.applicationContext.getSharedPreferences("sync", Context.MODE_PRIVATE)
 
     var enabled: Boolean
         get() = store.getBoolean("enabled", false)
@@ -15,10 +18,24 @@ class Prefs(context: Context) {
         get() = store.getBoolean("guide_seen", false)
         set(value) = store.edit().putBoolean("guide_seen", value).apply()
 
-    /** Giây; dương = lyric hiện sớm hơn (thay cho offset.txt). */
-    var offset: Float
-        get() = store.getFloat("offset", 0f)
-        set(value) = store.edit().putFloat("offset", value).apply()
+    /** Discord hiện chậm hơn lúc gửi chừng này giây, nên lyric được gửi sớm hơn để bù. Dùng cho mọi bài. */
+    var discordDelay: Double
+        get() = Sync.round(Config.LEAD + store.getFloat("offset", 0f))
+        set(value) = store.edit().putFloat("offset", (value.coerceIn(0.0, 15.0) - Config.LEAD).toFloat()).apply()
+
+    /** Độ lệch autosync đã nhớ của một bài, giây; dương = lyric chạy sớm hơn. */
+    fun shift(key: String): Double = Sync.round(shifts.getFloat(key, 0f).toDouble())
+
+    fun saveShift(key: String, seconds: Double) = shifts.edit().putFloat(key, Sync.round(seconds).toFloat()).apply()
+
+    /** Phần sau chữ "Listening to"; rỗng = tên mặc định. */
+    var activityName: String
+        get() = store.getString("activity_name", null).orEmpty()
+        set(value) = store.edit().putString("activity_name", value).apply()
+
+    var english: Boolean
+        get() = store.getBoolean("english", false)
+        set(value) = store.edit().putBoolean("english", value).apply()
 
     var preferExplicit: Boolean
         get() = store.getBoolean("explicit", true)

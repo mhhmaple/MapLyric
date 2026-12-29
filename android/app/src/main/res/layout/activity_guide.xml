@@ -42,6 +42,13 @@
 
         <TextView style="@style/GuideText" android:text="@string/guide_daily_text" />
 
+        <TextView style="@style/GuideHeading" android:text="@string/guide_sync" />
+        <TextView style="@style/GuideText" android:text="@string/guide_sync_text" />
+        <TextView style="@style/GuideHeading" android:text="@string/guide_adjust" />
+        <TextView style="@style/GuideText" android:text="@string/guide_adjust_text" />
+        <TextView style="@style/GuideHeading" android:text="@string/guide_look" />
+        <TextView style="@style/GuideText" android:text="@string/guide_look_text" />
+
         <TextView style="@style/GuideHeading" android:text="@string/guide_only" />
 
         <TextView style="@style/GuideText" android:text="@string/guide_only_text" />

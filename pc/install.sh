@@ -1,31 +1,19 @@
 #!/bin/sh
-# Build MapLyric, run it in the background and start it at login
+# Build MapLyric.app, put it in ~/Applications, start it now and at every login
 set -e
 cd "$(dirname "$0")"
 cargo build --release
-DIR="$HOME/Library/Application Support/MapLyric"
-PLIST="$HOME/Library/LaunchAgents/com.maple.maplyric.plist"
-mkdir -p "$DIR" "$HOME/Library/LaunchAgents"
-launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
-cp target/release/maplyric "$DIR/maplyric"
-cat > "$PLIST" <<XML
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>com.maple.maplyric</string>
-  <key>ProgramArguments</key><array><string>$DIR/maplyric</string></array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-</dict></plist>
-XML
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+
+# stop and clean up older versions
+launchctl bootout "gui/$(id -u)/com.maple.maplyric" 2>/dev/null || true
+pkill -x maplyric 2>/dev/null || true
+rm -f "$HOME/Library/Application Support/MapLyric/maplyric" "$HOME/Applications/MapLyric.command"
+
 mkdir -p "$HOME/Applications"
-cat > "$HOME/Applications/MapLyric.command" <<CMD
-#!/bin/sh
-launchctl kickstart "gui/$(id -u)/com.maple.maplyric"
-sleep 1
-open http://127.0.0.1:47653
-CMD
-chmod +x "$HOME/Applications/MapLyric.command"
-open "$HOME/Applications/MapLyric.command"
-echo "Đã cài, MapLyric đang chạy nền. / Installed, MapLyric is running in the background."
+sh mac/bundle.sh target/release/maplyric "$HOME/Applications"
+APP="$HOME/Applications/MapLyric.app"
+# sign the whole app for this Mac, so that permissions stay after an update
+codesign --force --sign - "$APP"
+"$APP/Contents/MacOS/maplyric" --autostart-on
+open "$APP"
+echo "Đã cài MapLyric vào ~/Applications. / Installed MapLyric in ~/Applications."

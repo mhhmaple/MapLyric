@@ -1,5 +1,7 @@
 package com.maplyric.app.core
 
+import org.json.JSONException
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -11,27 +13,77 @@ import java.util.UUID
  * Chỉ gọi sau khi người dùng đã đồng ý.
  */
 object Uploads {
-    class Host(val name: String, val url: String, val fields: Map<String, String>, val fileField: String)
+    /** [link] trả về link trong câu trả lời của trang, rỗng nếu không có. */
+    class Host(
+        val name: String,
+        val url: String,
+        val fields: Map<String, String>,
+        val fileField: String,
+        val link: (String) -> String = { it.trim() },
+    )
+
+    /** Không trang nào nhận ảnh; [reasons] ghi lý do của từng trang. */
+    class Refused(val reasons: List<String>) : IOException(reasons.joinToString("; "))
 
     val HOSTS = listOf(
+        // khoá công khai trên https://freeimage.host/page/api
+        Host(
+            "freeimage.host", "https://freeimage.host/api/1/upload",
+            mapOf("key" to "6d207e02198a847aa98d0a2a901485a5", "action" to "upload", "format" to "json"), "source",
+        ) { json(it)?.optJSONObject("image")?.text("url").orEmpty() },
         Host("catbox.moe", "https://catbox.moe/user/api.php", mapOf("reqtype" to "fileupload"), "fileToUpload"),
-        Host("x0.at", "https://x0.at/", emptyMap(), "file"),
+        Host("pomf.lain.la", "https://pomf.lain.la/upload.php", emptyMap(), "files[]", ::firstFile),
+        Host("qu.ax", "https://qu.ax/upload", mapOf("expiry" to "-1"), "files[]", ::firstFile),
     )
     private val SINGLE_URL = Regex("""https://[^\s<>"]+""")
 
-    /** Trả về link ảnh. Thử lần lượt từng nơi, ném IOException nếu tất cả đều hỏng. */
-    fun upload(image: ByteArray, log: (String) -> Unit, hosts: List<Host> = HOSTS): String {
-        for (host in hosts) {
-            try {
-                val answer = post(host, image).trim()
-                if (SINGLE_URL.matches(answer) && Covers.isUsable(answer)) return answer
-                log("${host.name} không nhận ảnh: ${answer.take(120)}")
-            } catch (error: IOException) {
-                log("Lỗi tải ảnh lên ${host.name}: ${error.message ?: error}")
-            }
-        }
-        throw IOException("Không nơi nào nhận ảnh")
+    private fun json(text: String): JSONObject? = try {
+        JSONObject(text)
+    } catch (error: JSONException) {
+        null
     }
+
+    private fun firstFile(text: String): String =
+        json(text)?.optJSONArray("files")?.optJSONObject(0)?.text("url").orEmpty()
+
+    /** Thử lần lượt từng nơi, trả về link đầu tiên mở lại được. Ném [Refused] nếu tất cả đều hỏng. */
+    fun upload(
+        image: ByteArray,
+        log: (String) -> Unit,
+        hosts: List<Host> = HOSTS,
+        loads: (String) -> Boolean = ::loads,
+    ): String {
+        val reasons = ArrayList<String>()
+        var unchecked = ""
+        for (host in hosts) {
+            val reason = try {
+                val answer = post(host, image)
+                val link = host.link(answer).replaceFirst("http://", "https://")
+                if (SINGLE_URL.matches(link) && Covers.isUsable(link)) {
+                    if (loads(link)) return link
+                    if (unchecked.isEmpty()) unchecked = link
+                    tr("ảnh đã lên nhưng không mở lại được", "uploaded, but does not load")
+                } else {
+                    short(answer)
+                }
+            } catch (error: IOException) {
+                short(error.message ?: error.toString())
+            }
+            reasons.add("${host.name}: $reason")
+            log("Tải ảnh lên ${host.name}: $reason")
+        }
+        // có thể chỉ mạng của máy này không vào được, Discord vẫn vào được
+        if (unchecked.isNotEmpty()) return unchecked
+        throw Refused(reasons)
+    }
+
+    private fun loads(link: String): Boolean = try {
+        httpBytes(link, mapOf("Accept" to "image/*")).size > 100
+    } catch (error: IOException) {
+        false
+    }
+
+    private fun short(text: String) = text.trim().replace(Regex("""\s+"""), " ").take(80)
 
     fun isGif(image: ByteArray) =
         image.size > 6 && String(image, 0, 4, Charsets.ISO_8859_1) == "GIF8"
@@ -73,7 +125,10 @@ object Uploads {
             connection.setFixedLengthStreamingMode(body.size())
             connection.outputStream.use { body.writeTo(it) }
             val code = connection.responseCode
-            if (code !in 200..299) throw IOException("HTTP $code")
+            if (code !in 200..299) {
+                val detail = connection.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+                throw IOException("HTTP $code $detail")
+            }
             return connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
         } finally {
             connection.disconnect()
