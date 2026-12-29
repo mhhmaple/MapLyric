@@ -46,7 +46,7 @@ Chạy ngầm, tự mở khi đăng nhập máy. Đọc được Spotify, Apple 
    const CLIENT_ID: &str = "";
    ```
 
-   Bỏ qua bước này thì MapLyric vẫn cài được nhưng không hiện gì lên Discord.
+   Bạn cũng có thể bỏ qua bước này và dán ID vào trang cài đặt sau khi cài. Chưa có ID thì không hiện gì lên Discord.
 3. Cài:
    - **Windows:** bấm đúp `install.bat`.
    - **macOS:** mở Terminal tại thư mục `pc`, chạy `sh install.sh`.
@@ -80,17 +80,27 @@ brew install media-control
 
 5. Mở app Discord và phát nhạc. Nếu macOS hỏi quyền điều khiển Music hoặc Spotify thì bấm **OK**.
 
-Bản Mac không có icon trên thanh menu. Muốn đổi tên hoặc ảnh thì mở thư mục cài đặt rồi tạo `name.txt` hoặc `image.txt`:
-
-```bash
-open ~/Library/Application\ Support/MapLyric
-```
-
 ### Sử dụng
 
 Mở Discord, phát nhạc là lyric tự lên. Dừng nhạc thì trạng thái biến mất.
 
-Trên Windows, MapLyric là chấm tròn màu hồng ở khay hệ thống, cạnh đồng hồ (có thể nằm trong mũi tên `^`). Bấm vào để **Đổi tên**, **Đổi ảnh (dán link)**, **Mở thư mục cài đặt** hoặc **Thoát**. Lần chạy đầu, Notepad tự mở để bạn ghi tên mình, sửa xong nhớ lưu.
+MapLyric có icon tròn màu hồng:
+
+- **Windows:** ở khay hệ thống, cạnh đồng hồ (có thể nằm trong mũi tên `^`). Menu có **Cài đặt**, **Đổi tên**, **Đổi ảnh**, **Mở thư mục** và **Thoát**.
+- **macOS:** trên thanh menu, kèm dấu ♪. Menu có **Cài đặt**, **Bật, tắt** và **Thoát**.
+
+### Trang cài đặt
+
+Chọn **Cài đặt** từ icon, hoặc mở `http://127.0.0.1:47653` trên chính máy đó. Tại đây bạn có thể:
+
+- bật, tắt hiện lên Discord
+- chọn ngôn ngữ (Tiếng Việt hoặc English)
+- đổi tên, ảnh lớn, độ lệch lyric, app cần ẩn và Application ID
+- thoát MapLyric
+
+Ảnh dán bằng link được xem trước ngay. Link không tải được thì trang báo lỗi và không cho lưu. Ảnh xem được trên trang vẫn có thể không hiện trên Discord, lúc đó hãy dùng link khác.
+
+Mở lại sau khi thoát: **Windows** mở **MapLyric** trong Start Menu, **macOS** mở `MapLyric.command` trong thư mục `~/Applications`.
 
 ### Tuỳ chỉnh
 
@@ -105,6 +115,8 @@ File nào chưa có thì tự tạo. Sửa xong lưu lại là có hiệu lực,
 | --- | --- |
 | `name.txt` | Tên hiện khi rê chuột vào icon nhỏ, ví dụ "Mình đang nghe trên Spotify". Tối đa 32 ký tự. |
 | `image.txt` | Ảnh lớn: link `https` tới ảnh PNG, JPG, GIF, hoặc tên ảnh trong ứng dụng Discord của bạn. Để trống thì dùng ảnh `logo`. |
+| `lang.txt` | Ngôn ngữ: `vi` (mặc định) hoặc `en`. |
+| `client_id.txt` | Application ID dùng thay cho ID trong mã nguồn. |
 | `offset.txt` | Chỉnh lệch lyric, tính bằng giây. `1` là sớm hơn 1 giây, `-1` là trễ hơn. |
 | `ignore.txt` | App không muốn hiện, mỗi dòng một tên, ví dụ `chrome` hoặc `vlc`. |
 | `lyrics/Tên bài - Nghệ sĩ.lrc` | Lyric của riêng bạn. Thay các ký tự `\ / : * ? " < > \|` bằng `_`. Phần tên trước `.lrc` dài quá 60 ký tự thì cắt còn 60. Phát lại bài để nạp. |
@@ -122,7 +134,7 @@ File nào chưa có thì tự tạo. Sửa xong lưu lại là có hiệu lực,
 
 ### Gỡ cài đặt
 
-**Windows:** bấm **Thoát** ở icon khay hệ thống, rồi chạy trong PowerShell:
+**Windows:** bấm **Thoát** ở icon khay hệ thống, xoá lối tắt MapLyric trong Start Menu, rồi chạy trong PowerShell:
 
 ```powershell
 Remove-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" MapLyric
@@ -134,6 +146,7 @@ Remove-Item "$env:APPDATA\MapLyric" -Recurse
 ```bash
 launchctl bootout "gui/$(id -u)" ~/Library/LaunchAgents/com.maple.maplyric.plist
 rm ~/Library/LaunchAgents/com.maple.maplyric.plist
+rm ~/Applications/MapLyric.command
 rm -r ~/Library/Application\ Support/MapLyric
 ```
 
