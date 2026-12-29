@@ -1,5 +1,7 @@
-**Tiếng Việt** | [English](README.en.md)
 # MapLyric
+
+**Tiếng Việt** | [English](README.en.md)
+
 Hiện lyric của bài bạn đang nghe lên trạng thái Discord, chạy theo nhạc từng câu.
 
 ```
@@ -54,7 +56,34 @@ Lần đầu build mất vài phút. Xong sẽ có dòng báo đã cài và MapL
 **Trên macOS**, nếu máy hỏi quyền điều khiển Spotify hoặc Music thì bấm **OK**. Mặc định chỉ đọc được hai app này. Muốn đọc cả trình duyệt và app khác thì cài thêm [media-control](https://github.com/ungive/media-control):
 
 ```bash
+brew tap ungive/media-control
 brew install media-control
+```
+
+### Cài trên Mac từng bước
+
+1. Mở Terminal và cài công cụ (chỉ lần đầu):
+
+   ```bash
+   xcode-select --install
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+   ```
+
+   Khi trình cài Rust hỏi thì nhấn Enter để chọn mặc định. Xong thì đóng Terminal rồi mở lại.
+2. [Tải mã nguồn](../../archive/refs/heads/main.zip) và giải nén.
+3. Mở `pc/src/main.rs` bằng TextEdit, dán Application ID vào `CLIENT_ID` rồi lưu.
+4. Trong Terminal, gõ `cd ` (có dấu cách), kéo thư mục `pc` vào cửa sổ, nhấn Enter, rồi chạy:
+
+   ```bash
+   sh install.sh
+   ```
+
+5. Mở app Discord và phát nhạc. Nếu macOS hỏi quyền điều khiển Music hoặc Spotify thì bấm **OK**.
+
+Bản Mac không có icon trên thanh menu. Muốn đổi tên hoặc ảnh thì mở thư mục cài đặt rồi tạo `name.txt` hoặc `image.txt`:
+
+```bash
+open ~/Library/Application\ Support/MapLyric
 ```
 
 ### Sử dụng
