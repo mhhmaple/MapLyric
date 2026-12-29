@@ -22,7 +22,7 @@ MapLyric doesn't need your Discord password or token. It talks to the Discord ap
 
 **Before you start**, open Discord's settings, find Activity Privacy or Activity Sharing, and turn on **Share my activity**. If it's off, nobody can see your status.
 
-> The app's menus and buttons are in Vietnamese. This guide shows each label as it appears, with its meaning in brackets.
+> The PC app supports English: choose it on the settings page. The Android app is in Vietnamese, so its labels are shown as they appear, with their meaning in brackets.
 
 ---
 
@@ -48,7 +48,7 @@ Runs in the background and starts when you log in. It can read Spotify, Apple Mu
    const CLIENT_ID: &str = "";
    ```
 
-   If you skip this step, MapLyric still installs but shows nothing on Discord.
+   You can also skip this step and paste the ID into the settings page after installing. Without an ID, nothing shows on Discord.
 3. Install:
    - **Windows:** double-click `install.bat`.
    - **macOS:** open Terminal in the `pc` folder and run `sh install.sh`.
@@ -82,24 +82,27 @@ brew install media-control
 
 5. Open the Discord app and play some music. If macOS asks for permission to control Music or Spotify, click **OK**.
 
-The macOS version has no menu bar icon. To change your name or image, open the settings folder and create `name.txt` or `image.txt`:
-
-```bash
-open ~/Library/Application\ Support/MapLyric
-```
-
 ### Usage
 
 Open Discord and play some music, and the lyrics appear by themselves. When the music stops, the status disappears.
 
-On Windows, MapLyric is a pink dot in the system tray, next to the clock (it may be hidden under the `^` arrow). Click it for:
+MapLyric has a pink round icon:
 
-- **Đổi tên** (change name)
-- **Đổi ảnh (dán link)** (change image by pasting a link)
-- **Mở thư mục cài đặt** (open the settings folder)
-- **Thoát** (quit)
+- **Windows:** in the system tray, next to the clock (it may be hidden under the `^` arrow). The menu has **Settings**, **Change name**, **Change image**, **Open folder** and **Quit**.
+- **macOS:** in the menu bar, with a ♪ next to it. The menu has **Settings**, **Turn on, off** and **Quit**.
 
-On the first run, Notepad opens so you can enter your name. Remember to save.
+### Settings page
+
+Choose **Settings** from the icon, or open `http://127.0.0.1:47653` on the same computer. There you can:
+
+- turn the Discord status on or off
+- pick the language (Vietnamese or English)
+- change your name, the large image, lyric offset, hidden apps and Application ID
+- quit MapLyric
+
+An image link is previewed right away. If it can't be loaded, the page shows an error and won't save it. An image that previews fine may still not show on Discord; use another link in that case.
+
+To start it again after quitting: on **Windows** open **MapLyric** from the Start Menu, on **macOS** open `MapLyric.command` in `~/Applications`.
 
 ### Customization
 
@@ -114,6 +117,8 @@ Create any file that isn't there yet. Changes apply as soon as you save, with no
 | --- | --- |
 | `name.txt` | The name shown when hovering over the small icon, e.g. "Mình đang nghe trên Spotify" ("Mình is listening on Spotify"). Up to 32 characters. |
 | `image.txt` | The large image: an `https` link to a PNG, JPG or GIF, or the name of an image in your Discord application. Leave it empty to use `logo`. |
+| `lang.txt` | Language: `vi` (default) or `en`. |
+| `client_id.txt` | Application ID used instead of the one in the source code. |
 | `offset.txt` | Adjusts lyric timing in seconds. `1` shows lyrics 1 second earlier, `-1` shows them later. |
 | `ignore.txt` | Apps you don't want to show, one name per line, e.g. `chrome` or `vlc`. |
 | `lyrics/Song title - Artist.lrc` | Your own lyrics. Replace the characters `\ / : * ? " < > \|` with `_`. If the name before `.lrc` is longer than 60 characters, cut it to 60. Play the song again to load it. |
@@ -131,7 +136,7 @@ Create any file that isn't there yet. Changes apply as soon as you save, with no
 
 ### Uninstall
 
-**Windows:** choose **Thoát** (quit) from the tray icon, then run in PowerShell:
+**Windows:** choose **Quit** from the tray icon, delete the MapLyric shortcut in the Start Menu, then run in PowerShell:
 
 ```powershell
 Remove-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" MapLyric
@@ -143,6 +148,7 @@ Remove-Item "$env:APPDATA\MapLyric" -Recurse
 ```bash
 launchctl bootout "gui/$(id -u)" ~/Library/LaunchAgents/com.maple.maplyric.plist
 rm ~/Library/LaunchAgents/com.maple.maplyric.plist
+rm ~/Applications/MapLyric.command
 rm -r ~/Library/Application\ Support/MapLyric
 ```
 
