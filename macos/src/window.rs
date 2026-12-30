@@ -1,7 +1,7 @@
 //! The app window. It runs as its own process (`maplyric --window`), so closing it
 //! leaves only the small background part running.
 use crate::crop::{self, Crop, Outcome};
-use crate::{api, data_dir, file_name, icon_pixels, icons, valid_id};
+use crate::{api, data_dir, file_name, icon_pixels, icons, update, valid_id};
 use eframe::egui::{
     self, pos2, vec2, Align, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily,
     FontId, Layout, Margin, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, Ui, ViewportCommand,
@@ -79,7 +79,7 @@ fn report(text: &str) {
     eprintln!("{text}");
 }
 
-#[derive(PartialEq, Clone, Copy)]
+#[derive(PartialEq, PartialOrd, Clone, Copy)]
 enum Page {
     Playing,
     Settings,
@@ -93,6 +93,17 @@ enum Sync {
     Picking,
     /// Holds the shift from before, to undo.
     Done(f64),
+}
+
+/// News about updates, shown above the page.
+#[derive(PartialEq, Clone, Copy)]
+enum News {
+    Available,
+    Downloading,
+    Restarting,
+    Failed,
+    /// This version was just installed.
+    Done,
 }
 
 /// The settings form.
@@ -228,6 +239,14 @@ struct App {
     sync: Sync,
     sync_song: String,
     adjusting: bool,
+    /// Seconds since the window opened, counted in frames so that a slow start skips nothing.
+    age: f32,
+    /// Seconds since the page changed, and the side the new one comes from.
+    turned: f32,
+    side: f32,
+    motion: bool,
+    /// The version that the user does not want right now.
+    later: String,
 }
 
 impl App {
@@ -273,6 +292,19 @@ impl App {
             sync: Sync::Off,
             sync_song: String::new(),
             adjusting: false,
+            age: 0.0,
+            turned: TURN,
+            side: 1.0,
+            motion: motion_wanted(),
+            later: String::new(),
+        }
+    }
+
+    fn open_page(&mut self, page: Page) {
+        if page != self.page {
+            self.side = if page > self.page { 1.0 } else { -1.0 };
+            self.page = page;
+            self.turned = 0.0;
         }
     }
 
@@ -315,23 +347,51 @@ impl eframe::App for App {
             }
         }
 
+        // both animations: how far they are, from 0 to 1
+        let step = ui.input(|i| i.stable_dt).min(1.0 / 30.0);
+        self.age = if self.motion { self.age + step } else { f32::MAX };
+        self.turned = if self.motion { self.turned + step } else { TURN };
+        let opened = ease((self.age - INTRO) / 0.35);
+        let turned = ease(self.turned / TURN);
+        if opened < 1.0 || turned < 1.0 {
+            ctx.request_repaint();
+        }
+        let shift = vec2(self.side * 40.0 * (1.0 - turned), 18.0 * (1.0 - opened));
+
         egui::Panel::top("top")
             .frame(egui::Frame::new().fill(p.bg).inner_margin(Margin { left: 20, right: 20, top: 16, bottom: 10 }))
             .show_separator_line(false)
             .show(ui, |ui| self.header(ui, p, &data));
+        egui::Panel::bottom("footer")
+            .frame(egui::Frame::new().fill(p.bg).inner_margin(Margin { left: 20, right: 20, top: 6, bottom: 10 }))
+            .show_separator_line(false)
+            .show(ui, |ui| self.footer(ui, p, &data));
+        if let Some(news) = self.news(&data) {
+            egui::Panel::top("news")
+                .frame(egui::Frame::new().fill(p.bg).inner_margin(Margin { left: 20, right: 20, top: 4, bottom: 10 }))
+                .show_separator_line(false)
+                .show(ui, |ui| self.show_news(ui, p, &data["update"], news));
+        }
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(p.bg).inner_margin(Margin { left: 20, right: 20, top: 4, bottom: 16 }))
+            .frame(egui::Frame::new().fill(p.bg).inner_margin(Margin { left: 20, right: 20, top: 4, bottom: 6 }))
             .show(ui, |ui| {
-                if self.page == Page::Guide {
-                    self.guide(ui, p);
-                } else if data.is_null() {
-                    self.stopped(ui, p);
-                } else if self.page == Page::Playing {
-                    self.playing(ui, p, &data);
-                } else {
-                    self.settings(ui, p, &data);
-                }
+                let place = ui.max_rect().translate(shift);
+                ui.scope_builder(egui::UiBuilder::new().max_rect(place), |ui| {
+                    ui.set_opacity(turned);
+                    if self.page == Page::Guide {
+                        self.guide(ui, p);
+                    } else if data.is_null() {
+                        self.stopped(ui, p);
+                    } else if self.page == Page::Playing {
+                        self.playing(ui, p, &data);
+                    } else {
+                        self.settings(ui, p, &data);
+                    }
+                });
             });
+        if opened < 1.0 {
+            splash(&ctx, p, self.age, 1.0 - opened);
+        }
     }
 }
 
@@ -339,11 +399,22 @@ impl App {
     fn header(&mut self, ui: &mut Ui, p: &Palette, data: &Value) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 18.0;
+            let mut current = Rect::NOTHING;
             for (page, vi, en) in [(Page::Playing, "Đang phát", "Playing"), (Page::Settings, "Cài đặt", "Settings"), (Page::Guide, "Hướng dẫn", "Guide")] {
-                if tab(ui, p, self.tr(vi, en), self.page == page) {
-                    self.page = page;
+                let (rect, clicked) = tab(ui, p, self.tr(vi, en), self.page == page);
+                if self.page == page {
+                    current = rect;
+                }
+                if clicked {
+                    self.open_page(page);
                 }
             }
+            // the line under the selected tab slides to the next one
+            let time = if self.motion { TURN } else { 0.0 };
+            let left = ui.ctx().animate_value_with_time(ui.scope_id().with("left"), current.left(), time);
+            let right = ui.ctx().animate_value_with_time(ui.scope_id().with("right"), current.right(), time);
+            let bar = Rect::from_min_max(pos2(left, current.bottom() + 1.0), pos2(right, current.bottom() + 4.0));
+            ui.painter().rect_filled(bar, 2, p.pink);
             if !data.is_null() {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
@@ -358,6 +429,128 @@ impl App {
                 });
             }
         });
+    }
+
+    fn footer(&mut self, ui: &mut Ui, p: &Palette, data: &Value) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(concat!("MapLyric ", env!("CARGO_PKG_VERSION"))).size(12.5).color(p.muted));
+            // brings back what "Later" put away
+            if self.news(data).is_none() && data["update"]["state"] == "available" {
+                let text = format!("{} {}", self.tr("Có bản", "Get"), data["update"]["version"].as_str().unwrap_or(""));
+                if ui.link(RichText::new(text).size(12.5).color(p.pink)).clicked() {
+                    self.later.clear();
+                }
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let hint = self.tr("Mở trang MapLyric trên GitHub", "Open MapLyric on GitHub");
+                if ui.button("GitHub").on_hover_text(hint).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(update::REPO));
+                }
+            });
+        });
+    }
+
+    /// Which news about updates to show at the top, if any.
+    fn news(&self, data: &Value) -> Option<News> {
+        let update = &data["update"];
+        match update["state"].as_str().unwrap_or("") {
+            "downloading" => Some(News::Downloading),
+            "restarting" => Some(News::Restarting),
+            "failed" if self.later.as_str() != update["version"] => Some(News::Failed),
+            "available" if self.later.as_str() != update["version"] => Some(News::Available),
+            _ if update["done"].is_object() => Some(News::Done),
+            _ => None,
+        }
+    }
+
+    fn show_news(&mut self, ui: &mut Ui, p: &Palette, update: &Value, news: News) {
+        let version = update["version"].as_str().unwrap_or("");
+        card(p).stroke(Stroke::new(1.5, p.pink)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let title = match news {
+                News::Available => format!("{} {version}", self.tr("Có bản mới", "New version")),
+                News::Downloading => format!("{} {version}", self.tr("Đang tải bản", "Downloading version")),
+                News::Restarting => self.tr("Đang mở lại MapLyric", "Starting MapLyric again").into(),
+                News::Failed => self.tr("Chưa cập nhật được", "The update did not work").into(),
+                News::Done => format!("{} {}", self.tr("Đã cập nhật lên bản", "Updated to version"), env!("CARGO_PKG_VERSION")),
+            };
+            ui.label(RichText::new(title).font(semi(15.0)).color(p.text));
+            let notes = match news {
+                News::Available => &update["notes"],
+                News::Done => &update["done"]["notes"],
+                _ => &Value::Null,
+            };
+            for note in notes[self.tr("vi", "en")].as_array().into_iter().flatten().filter_map(Value::as_str).take(5) {
+                ui.label(RichText::new(format!("•  {note}")).color(p.muted));
+            }
+            if news == News::Failed {
+                ui.label(RichText::new(update["error"].as_str().unwrap_or("")).color(p.muted));
+            }
+            if news == News::Downloading {
+                ui.add_space(4.0);
+                let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
+                let part = update["progress"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0) as f32;
+                let part = ui.ctx().animate_value_with_time(ui.scope_id().with("part"), part, 0.25);
+                ui.painter().rect_filled(rect, 3, p.line);
+                ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(rect.width() * part, 6.0)), 3, p.pink);
+            }
+            if matches!(news, News::Downloading | News::Restarting) {
+                return;
+            }
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if news == News::Done {
+                    if ui.button(self.tr("Đóng", "Close")).clicked() {
+                        self.change(json!({"update": "seen"}));
+                    }
+                    return;
+                }
+                let label = if news == News::Failed { self.tr("Thử lại", "Try again") } else { self.tr("Cập nhật ngay", "Update now") };
+                if primary(ui, p, label, true) {
+                    self.change(json!({"update": "install"}));
+                }
+                if news == News::Failed && ui.button(self.tr("Tự tải ở GitHub", "Download from GitHub")).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(update::RELEASES));
+                }
+                if ui.button(self.tr("Để sau", "Later")).clicked() {
+                    self.later = version.to_string();
+                }
+            });
+        });
+    }
+
+    /// Version, and whether new ones install themselves.
+    fn update_settings(&mut self, ui: &mut Ui, p: &Palette, update: &Value) {
+        ui.horizontal(|ui| {
+            let label = self.tr("Tự cài bản mới", "Install new versions by itself");
+            ui.label(RichText::new(label).font(semi(14.0)).color(p.text));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let mut on = update["automatic"] == true;
+                if toggle(ui, p, &mut on, label) {
+                    self.change(json!({"auto_update": if on { "on" } else { "off" }}));
+                }
+            });
+        });
+        let note = self.tr(
+            "Cài lúc không phát nhạc và cửa sổ đang đóng, xong sẽ có thông báo. Tắt thì app chỉ báo khi có bản mới.",
+            "Installs while no music plays and the window is closed, then tells you. Turned off, MapLyric only tells you about new versions.",
+        );
+        ui.label(RichText::new(note).size(12.5).color(p.muted));
+        ui.horizontal(|ui| {
+            let checking = update["state"] == "checking";
+            if ui.add_enabled(!checking, egui::Button::new(self.tr("Kiểm tra bản mới", "Check for a new version"))).clicked() {
+                self.later.clear();
+                self.change(json!({"update": "check"}));
+            }
+            let text = match update["state"].as_str().unwrap_or("") {
+                "checking" => self.tr("Đang kiểm tra...", "Checking..."),
+                "current" => self.tr("Đang là bản mới nhất", "This is the newest version"),
+                "offline" => self.tr("Không kiểm tra được, xem lại mạng", "Could not check, look at the network"),
+                _ => "",
+            };
+            ui.label(RichText::new(text).color(p.muted));
+        });
+        ui.add_space(6.0);
     }
 
     fn stopped(&mut self, ui: &mut Ui, p: &Palette) {
@@ -418,7 +611,7 @@ impl App {
                 ui.add_space(12.0);
                 ui.vertical_centered(|ui| {
                     if primary(ui, p, self.tr("Mở Cài đặt", "Open Settings"), true) {
-                        self.page = Page::Settings;
+                        self.open_page(Page::Settings);
                     }
                 });
             }
@@ -777,6 +970,10 @@ impl App {
                 "Kiểm tra công tắc ở góc trên đang bật và trạng thái Discord không để Ẩn.",
                 "Nếu đã nhập Application ID riêng, thử xoá đi để dùng ID có sẵn.",
             ]),
+            ("Cập nhật", &[
+                "Có bản mới thì MapLyric báo, rồi tự cài khi bạn dừng nhạc và đóng cửa sổ. Muốn cài ngay, bấm Cập nhật ngay.",
+                "Không muốn tự cài thì tắt Tự cài bản mới trong Cài đặt.",
+            ]),
             ("Đóng và thoát", &[
                 "Đóng cửa sổ thì app vẫn chạy ngầm. Bấm icon hồng cạnh đồng hồ để mở lại.",
                 "Muốn tắt hẳn, bấm Thoát MapLyric trong Cài đặt.",
@@ -815,6 +1012,10 @@ impl App {
             ("Nothing shows on Discord", &[
                 "Check that the switch at the top is on and your Discord status is not Invisible.",
                 "If you entered your own Application ID, try clearing it to use the built-in one.",
+            ]),
+            ("Updates", &[
+                "MapLyric tells you about a new version, then installs it once the music stops and the window is closed. To install it now, click Update now.",
+                "To stop that, turn off Install new versions by itself in Settings.",
             ]),
             ("Closing and quitting", &[
                 "MapLyric keeps running when you close the window. Click the pink icon next to the clock to open it again.",
@@ -970,6 +1171,7 @@ impl App {
                     });
                     ui.add_space(6.0);
                 }
+                self.update_settings(ui, p, &data["update"]);
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(self.tr("Ngôn ngữ", "Language")).font(semi(14.0)).color(p.text));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1046,6 +1248,45 @@ fn style(ctx: &egui::Context) {
     }
 }
 
+/// Seconds that a page takes to come in, and that the logo is alone when the window opens.
+const TURN: f32 = 0.22;
+const INTRO: f32 = 0.55;
+
+/// Fast first, then slowing down.
+fn ease(t: f32) -> f32 {
+    1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
+}
+
+/// False when animations are turned off in the settings of Windows.
+fn motion_wanted() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows::core::BOOL;
+        use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
+        let mut on = BOOL(1);
+        let known = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut on).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+        return known.is_err() || on.as_bool();
+    }
+    #[cfg(not(windows))]
+    true
+}
+
+/// The three lyric lines of the app icon write themselves, then the window appears.
+fn splash(ctx: &egui::Context, p: &Palette, age: f32, opacity: f32) {
+    let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("splash"));
+    let mut painter = ctx.layer_painter(layer);
+    painter.set_opacity(opacity);
+    let window = ctx.content_rect();
+    painter.rect_filled(window, 0, p.bg);
+    for (i, (width, color)) in [(56.0, p.muted), (92.0, p.pink), (56.0, p.muted)].into_iter().enumerate() {
+        let width = width * ease((age - 0.1 * i as f32) / 0.32);
+        if width > 1.0 {
+            let center = window.center() + vec2(0.0, 24.0 * (i as f32 - 1.0));
+            painter.rect_filled(Rect::from_center_size(center, vec2(width, 10.0)), 5, color);
+        }
+    }
+}
+
 fn card(p: &Palette) -> egui::Frame {
     egui::Frame::new().fill(p.card).stroke(Stroke::new(1.0, p.line)).corner_radius(14).inner_margin(14)
 }
@@ -1081,16 +1322,15 @@ pub fn primary(ui: &mut Ui, p: &Palette, text: &str, enabled: bool) -> bool {
     ui.add_enabled(enabled, button.min_size(vec2(84.0, 32.0))).clicked()
 }
 
-fn tab(ui: &mut Ui, p: &Palette, text: &str, selected: bool) -> bool {
+fn tab(ui: &mut Ui, p: &Palette, text: &str, selected: bool) -> (Rect, bool) {
     let color = if selected { p.text } else { p.muted };
     let response = ui.add(egui::Label::new(RichText::new(text).font(semi(17.0)).color(color)).sense(Sense::click()));
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, text));
-    if selected || response.has_focus() {
-        let r = response.rect;
-        let bar = Rect::from_min_size(pos2(r.left(), r.bottom() + 1.0), vec2(r.width(), 3.0));
-        ui.painter().rect_filled(bar, 2, if selected { p.pink } else { p.line });
+    let r = response.rect;
+    if response.has_focus() && !selected {
+        ui.painter().rect_filled(Rect::from_min_size(pos2(r.left(), r.bottom() + 1.0), vec2(r.width(), 3.0)), 2, p.line);
     }
-    response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+    (r, response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked())
 }
 
 fn toggle(ui: &mut Ui, p: &Palette, on: &mut bool, label: &str) -> bool {

@@ -18,6 +18,16 @@ class Prefs(context: Context) {
         get() = store.getBoolean("guide_seen", false)
         set(value) = store.edit().putBoolean("guide_seen", value).apply()
 
+    /** Tự cài bản mới khi Android cho phép; tắt thì chỉ báo. */
+    var autoUpdate: Boolean
+        get() = store.getBoolean("auto_update", true)
+        set(value) = store.edit().putBoolean("auto_update", value).apply()
+
+    /** Bản mới gần nhất đã hiện thông báo. */
+    var notifiedVersion: String
+        get() = store.getString("notified_version", null).orEmpty()
+        set(value) = store.edit().putString("notified_version", value).apply()
+
     /** Discord hiện chậm hơn lúc gửi chừng này giây, nên lyric được gửi sớm hơn để bù. Dùng cho mọi bài. */
     var discordDelay: Double
         get() = Sync.round(Config.LEAD + store.getFloat("offset", 0f))

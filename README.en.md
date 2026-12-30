@@ -15,9 +15,9 @@ Pick the one for your device:
 
 | | Runs on | Download |
 | --- | --- | --- |
-| **Windows** (Rust) | Windows 10 and later | [**maplyric.exe**](https://github.com/mhhmaple/MapLyric/releases/tag/Window), then see the [PC guide](#pc-version) |
-| **macOS** (Rust) | macOS 11 and later | [**MapLyric-macOS.zip**](https://github.com/mhhmaple/MapLyric/releases/tag/macOS), then see the [PC guide](#pc-version) |
-| **Android** (Kotlin) | Android 8 and later | [**MapLyric.apk**](https://github.com/mhhmaple/MapLyric/releases/tag/Android) (version 1.6.0), then see the [Android guide](#android-version) |
+| **Windows** (Rust) | Windows 10 and later | [**maplyric.exe**](https://github.com/mhhmaple/MapLyric/releases/latest), then see the [PC guide](#pc-version) |
+| **macOS** (Rust) | macOS 11 and later | [**MapLyric-macOS.zip**](https://github.com/mhhmaple/MapLyric/releases/latest), then see the [PC guide](#pc-version) |
+| **Android** (Kotlin) | Android 8 and later | [**MapLyric.apk**](https://github.com/mhhmaple/MapLyric/releases/latest), then see the [Android guide](#android-version) |
 
 MapLyric doesn't need your Discord password or token. It talks to the Discord app running on the same device.
 
@@ -35,7 +35,7 @@ You need the Discord desktop app, open and logged in. Discord in a web browser w
 
 ### Install on Windows
 
-1. Open the [**Windows download page**](https://github.com/mhhmaple/MapLyric/releases/tag/Window) and click **maplyric.exe** under **Assets**.
+1. Open the [**Windows download page**](https://github.com/mhhmaple/MapLyric/releases/latest) and click **maplyric.exe** under **Assets**.
 2. Keep the file in a permanent folder and double-click it. Windows may warn you because the app isn't signed: click **More info**, then **Run anyway**.
 3. To start it with your computer, open **Settings** and turn on **Start when the computer starts**.
 
@@ -45,7 +45,7 @@ Already using an older version? Just open the new file. It replaces the running 
 
 You need macOS 11 or later. It runs on both Apple silicon and Intel Macs.
 
-1. Open the [**macOS download page**](https://github.com/mhhmaple/MapLyric/releases/tag/macOS), click **MapLyric-macOS.zip** under **Assets**, then double-click the zip to unpack it.
+1. Open the [**macOS download page**](https://github.com/mhhmaple/MapLyric/releases/latest), click **MapLyric-macOS.zip** under **Assets**, then double-click the zip to unpack it.
 2. Drag **MapLyric** into the **Applications** folder.
 3. Open MapLyric. The app isn't verified by Apple, so macOS blocks it the first time: click **Done**, go to **System Settings**, **Privacy & Security**, scroll down and click **Open Anyway**. If it says the app is damaged, run this in Terminal and open it again:
 
@@ -105,6 +105,12 @@ MapLyric remembers each song. It also picks the lyrics whose length fits best, a
 > Discord only shows images with a public link, so an image from your computer is uploaded to freeimage.host (or catbox.moe, pomf.lain.la, qu.ax) and served through wsrv.nl. Anyone with the link can see it, and you can't delete it yourself. Don't use private pictures.
 
 **The logo of the player** shows in the corner of the large image. Logos are included for Spotify, Apple Music, eSound, YouTube Music, SoundCloud, Deezer, TIDAL and common browsers.
+
+### Updates
+
+MapLyric looks for a new version on GitHub every 6 hours and tells you when there is one. It installs itself while no music plays and the window is closed, then shows a notification. To install it right away, click **Update now** in the app. To decide yourself, turn off **Install new versions by itself** in **Settings**.
+
+On macOS you may be asked again for permission to control Spotify or Music after an update, because the app isn't verified by Apple.
 
 ### Build it yourself
 
@@ -187,7 +193,7 @@ These commands also delete your settings and `.lrc` files.
 
 ### Installation
 
-1. On your phone, open the [**Android download page**](https://github.com/mhhmaple/MapLyric/releases/tag/Android), tap **MapLyric.apk** under **Assets**, then open the downloaded file to install it. If asked, allow your browser to install unknown apps. Play Protect may warn you because the app isn't from Google Play.
+1. On your phone, open the [**Android download page**](https://github.com/mhhmaple/MapLyric/releases/latest), tap **MapLyric.apk** under **Assets**, then open the downloaded file to install it. If asked, allow your browser to install unknown apps. Play Protect may warn you because the app isn't from Google Play.
 2. Open MapLyric and turn on the switch at the top.
 3. Under **Read the current song**, tap **Allow**. Android calls this "notification access". MapLyric only uses it to know what's playing and doesn't read your notifications.
 4. Under **Run with the screen off**, tap **Allow**.
@@ -260,12 +266,24 @@ An Application ID isn't a password, so it's fine if others see it.
 
 In this order: your `.lrc` file, the copy saved on your device, then [LRCLIB](https://lrclib.net), and finally NetEase. These services receive the song title and artist to run the search. To contribute lyrics for a missing song, publish them on LRCLIB.
 
+## Publishing a new version
+
+1. Raise the version in `pc/Cargo.toml`, `macos/Cargo.toml` and `android/app/build.gradle.kts` (`versionCode` too), then build `maplyric.exe`, `MapLyric-macOS.zip` and `MapLyric.apk`.
+2. Change `notes` in `version.json` to what is new.
+3. Put the three files in one folder and run `python make-version.py <that folder>`. It writes the version and the SHA-256 of each file to `version.json`.
+4. Create a new release and attach exactly those three files, without renaming them.
+5. Push the source code to `main`, including `version.json`.
+
+The apps only announce a new version when `version.json` has a higher version and a release has the file with the right SHA-256. A wrong or old file is ignored.
+
 ## Repository layout
 
 ```
 pc/         Windows version, written in Rust
 macos/      macOS version, written in Rust (build steps in macos/README.md)
 android/    Android version, written in Kotlin (build steps in android/README.md)
+version.json     the newest version, read by the apps to find updates
+make-version.py  refreshes version.json for a release
 ```
 
 MapLyric is a personal project, not affiliated with Discord, Spotify or Apple.

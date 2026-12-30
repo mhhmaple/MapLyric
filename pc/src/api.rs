@@ -1,6 +1,6 @@
 //! The background part and the window are two processes. They talk over a small
 //! JSON API on 127.0.0.1, which also makes sure only one MapLyric runs.
-use crate::{autostart, client_id, data_dir, read_offset, sync, CLIENT_ID, LEAD};
+use crate::{autostart, client_id, data_dir, read_offset, sync, update, CLIENT_ID, LEAD};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -13,7 +13,7 @@ use std::{env, fs, thread};
 const ADDR: &str = "127.0.0.1:47653";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Each one is stored in its own <name>.txt.
-const FIELDS: [&str; 6] = ["name", "activity", "image", "offset", "client_id", "lang"];
+const FIELDS: [&str; 7] = ["name", "activity", "image", "offset", "client_id", "lang", "auto_update"];
 
 /// What the window shows. Filled by the lyric loop.
 pub struct State {
@@ -77,6 +77,10 @@ pub fn paused() -> bool {
 pub fn set_paused(paused: bool) {
     let flag = data_dir().join("paused");
     let _ = if paused { fs::write(flag, "") } else { fs::remove_file(flag) };
+}
+
+pub fn window_open() -> bool {
+    WINDOW.lock().is_ok_and(|mut w| w.as_mut().is_some_and(|child| matches!(child.try_wait(), Ok(None))))
 }
 
 /// Shows the window, or brings it to the front if it is already open.
@@ -185,13 +189,31 @@ fn handle(mut stream: TcpStream) {
         apply(&v);
         reply(&mut stream, "200 OK", "{}");
         if v["quit"] == true {
-            process::exit(0);
+            quit();
         }
     } else if head.starts_with("get /api ") {
         reply(&mut stream, "200 OK", &snapshot().to_string());
     } else {
         reply(&mut stream, "404 Not Found", "{}");
     }
+}
+
+/// Leaves through the tray loop, so that Windows takes the icon away at once.
+fn quit() -> ! {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_NULL};
+        crate::QUIT.store(true, Ordering::Relaxed);
+        let tray = crate::TRAY_THREAD.load(Ordering::Relaxed);
+        // wakes the loop up, which then ends the program
+        if tray != 0 && unsafe { PostThreadMessageW(tray, WM_NULL, WPARAM(0), LPARAM(0)) }.is_ok() {
+            thread::sleep(Duration::from_millis(1500));
+        }
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    close_window();
+    process::exit(0)
 }
 
 fn snapshot() -> Value {
@@ -204,6 +226,7 @@ fn snapshot() -> Value {
         "built_in_id": CLIENT_ID,
         "delay": LEAD + read_offset(),
         "focus": FOCUS.load(Ordering::Relaxed),
+        "update": update::snapshot(),
     });
     if let Ok(s) = STATE.lock() {
         out["status"] = s.status.into();
@@ -263,6 +286,9 @@ fn apply(v: &Value) {
     }
     if let Some(delay) = v["delay"].as_f64() {
         let _ = fs::write(data_dir().join("offset.txt"), format!("{:.1}", delay - LEAD));
+    }
+    if let Some(what) = v["update"].as_str() {
+        update::ask(what);
     }
     if v["refetch"] == true {
         REFETCH.store(true, Ordering::Relaxed);

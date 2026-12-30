@@ -85,4 +85,11 @@
     <string name="guide_adjust_text">•  Lyrics ahead of the music: tap −0.5 or −0.1.\n•  Lyrics behind the music: tap +0.5 or +0.1.\n•  Right in the app but late on Discord: raise “Discord\'s delay”. If they are early there, lower it. It applies to every song.\n\nDiscord limits how often a status can change, so fast songs may skip a few lines.</string>
     <string name="guide_look">Image and activity name</string>
     <string name="guide_look_text">Tap “Image on Discord” to use the song\'s cover, a picture from your phone, or an image of your Discord application. Pictures from your phone are cropped to fit, and GIFs stay animated.\n\n“Activity name” changes what follows “Listening to”. Use {song}, {artist} or {app} to fill in the current song.</string>
+    <string name="github">GitHub</string>
+    <string name="option_auto_update">Install new versions by itself</string>
+    <string name="option_auto_update_hint">Android 12 and later, while no music plays. Android still asks for the first update.</string>
+    <string name="check_update">Check for a new version</string>
+    <string name="update_install">Update now</string>
+    <string name="update_later">Later</string>
+    <string name="update_browser">Download from GitHub</string>
 </resources>

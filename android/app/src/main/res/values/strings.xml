@@ -85,4 +85,11 @@
     <string name="guide_adjust_text">•  Lyric chạy trước nhạc: bấm −0,5 hoặc −0,1.\n•  Lyric chạy sau nhạc: bấm +0,5 hoặc +0,1.\n•  Trong app đúng nhưng trên Discord tới muộn: tăng “Độ trễ của Discord”. Tới sớm thì giảm. Mức này dùng cho mọi bài.\n\nDiscord giới hạn số lần cập nhật, nên bài hát nhanh có thể bị bỏ bớt vài câu.</string>
     <string name="guide_look">Đổi ảnh và tên trạng thái</string>
     <string name="guide_look_text">Bấm “Ảnh trên Discord” để dùng ảnh bìa của bài, ảnh trong máy, hoặc ảnh trong ứng dụng Discord của bạn. Ảnh trong máy được cắt cho vừa khung, GIF vẫn chuyển động.\n\nMục “Tên trạng thái” đổi phần sau chữ “Listening to”. Ghi {song}, {artist} hoặc {app} để tự điền theo bài.</string>
+    <string name="github">GitHub</string>
+    <string name="option_auto_update">Tự cài bản mới</string>
+    <string name="option_auto_update_hint">Android 12 trở lên, cài lúc không phát nhạc. Lần cập nhật đầu tiên Android vẫn hỏi lại.</string>
+    <string name="check_update">Kiểm tra bản mới</string>
+    <string name="update_install">Cập nhật ngay</string>
+    <string name="update_later">Để sau</string>
+    <string name="update_browser">Tự tải ở GitHub</string>
 </resources>

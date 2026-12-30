@@ -198,6 +198,7 @@ class PresenceService : Service() {
         } else {
             onSilence(granted)
         }
+        Updater.tick(this, idle = song == null && Updater.listener == null)
         // gọi sau cùng: các bước trên có thể đã tự lên lịch
         schedule(if (playing) Config.POLL_INTERVAL_MS else IDLE_INTERVAL_MS)
     }

@@ -15,9 +15,12 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.text.InputType
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
@@ -25,6 +28,7 @@ import android.widget.Toast
 import com.maplyric.app.core.Config
 import com.maplyric.app.core.Lang
 import com.maplyric.app.core.Sync
+import com.maplyric.app.core.Updates
 import com.maplyric.app.core.tr
 
 class MainActivity : Screen() {
@@ -33,6 +37,9 @@ class MainActivity : Screen() {
     /** Bài lúc bấm "Nhập file .lrc", vì chọn file xong có thể đã sang bài khác. */
     private var importTitle = ""
     private var importArtist = ""
+
+    /** Bản mới mà người dùng đã bấm "Để sau". */
+    private var laterVersion = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,6 +66,18 @@ class MainActivity : Screen() {
         click(R.id.send_test) { sendTest() }
         click(R.id.connect) { startActivity(Intent(this, OpenDiscordActivity::class.java)) }
         click(R.id.repair) { explainRepair() }
+        click(R.id.github) { openLink(Updates.REPO) }
+        click(R.id.update_install) { Updater.install(this) }
+        click(R.id.update_browser) { openLink(Updates.LATEST) }
+        click(R.id.update_later) {
+            laterVersion = Updater.found?.version.orEmpty()
+            renderUpdate()
+        }
+        click(R.id.check_update) {
+            laterVersion = ""
+            Updater.check(this)
+        }
+        if (savedInstanceState == null) enter()
         if (!prefs.guideSeen) {
             prefs.guideSeen = true
             startActivity(Intent(this, GuideActivity::class.java))
@@ -69,6 +88,7 @@ class MainActivity : Screen() {
             toast(tr("Áp dụng cho bài chưa có trong cache", "Applies to songs that are not saved yet"))
         }
         toggle(R.id.netease).setOnClickListener { prefs.useNetEase = toggle(R.id.netease).isChecked }
+        toggle(R.id.auto_update).setOnClickListener { prefs.autoUpdate = toggle(R.id.auto_update).isChecked }
         toggle(R.id.english).setOnClickListener {
             prefs.english = toggle(R.id.english).isChecked
             Lang.english = prefs.english
@@ -78,10 +98,29 @@ class MainActivity : Screen() {
     }
 
     private val stateListener: (Snapshot) -> Unit = { render(it) }
+    private val updateListener: () -> Unit = { renderUpdate() }
+
+    /** Mở app: từng khối trượt lên rồi hiện dần. */
+    private fun enter() {
+        val blocks = findViewById<ScrollView>(R.id.page).getChildAt(0) as ViewGroup
+        val distance = 32 * resources.displayMetrics.density
+        for (index in 0 until blocks.childCount) {
+            val block = blocks.getChildAt(index)
+            block.alpha = 0f
+            block.translationY = distance
+            block.animate().alpha(1f).translationY(0f)
+                .setStartDelay(80L + 70L * minOf(index, 6))
+                .setDuration(420L)
+                .setInterpolator(DecelerateInterpolator(2f))
+                .start()
+        }
+    }
 
     override fun onStart() {
         super.onStart()
         AppState.listener = stateListener
+        Updater.listener = updateListener
+        Updater.tick(this, idle = false)
     }
 
     override fun onResume() {
@@ -90,9 +129,11 @@ class MainActivity : Screen() {
         if (prefs.enabled && !AppState.snapshot.running) PresenceService.start(this)
         renderSettings()
         render(AppState.snapshot)
+        renderUpdate()
     }
 
     override fun onStop() {
+        if (Updater.listener === updateListener) Updater.listener = null
         // màn hình khác có thể đã đăng ký trước khi màn hình này dừng
         if (AppState.listener === stateListener) AppState.listener = null
         super.onStop()
@@ -109,6 +150,7 @@ class MainActivity : Screen() {
     private fun renderSettings() {
         toggle(R.id.explicit).isChecked = prefs.preferExplicit
         toggle(R.id.netease).isChecked = prefs.useNetEase
+        toggle(R.id.auto_update).isChecked = prefs.autoUpdate
         label(R.id.name_value).text = prefs.listenerName.ifEmpty { tr("Đang để trống", "Empty") }
         label(R.id.client_value).text = prefs.customClientId.ifEmpty { tr("Đang để trống, dùng ứng dụng MapLyric có sẵn", "Empty, uses the built-in MapLyric application") }
         label(R.id.image_value).text = when (prefs.imageMode) {
@@ -128,6 +170,38 @@ class MainActivity : Screen() {
         show(R.id.setup_discord, needDiscord)
         show(R.id.setup, needMedia || needBattery || needDiscord)
         if (needDiscord) label(R.id.discord_missing).text = DiscordRpc.missingReason(this)
+    }
+
+    private fun renderUpdate() {
+        val stage = Updater.stage
+        val update = Updater.found
+        val busy = stage == Updater.Stage.DOWNLOADING || stage == Updater.Stage.INSTALLING
+        val failed = stage == Updater.Stage.FAILED
+        show(R.id.update_panel, update != null && (busy || update.version != laterVersion))
+        show(R.id.update_progress, stage == Updater.Stage.DOWNLOADING)
+        show(R.id.update_actions, !busy)
+        show(R.id.update_browser, failed)
+        show(R.id.update_later, !failed) // ba nút không vừa một hàng
+        label(R.id.update_title).text = when {
+            stage == Updater.Stage.DOWNLOADING -> tr("Đang tải bản ", "Downloading version ") + update?.version
+            stage == Updater.Stage.INSTALLING -> tr("Đang cài, chờ Android một chút", "Installing, this takes a moment")
+            failed -> tr("Chưa cập nhật được", "The update did not work")
+            else -> tr("Có bản mới ", "New version ") + update?.version
+        }
+        val text = if (failed) Updater.error else update?.notes.orEmpty().take(5).joinToString("\n") { "•  $it" }
+        label(R.id.update_text).text = text
+        show(R.id.update_text, !busy && text.isNotEmpty())
+        findViewById<ProgressBar>(R.id.update_progress).progress = Updater.percent
+        label(R.id.version_value).text = tr("Đang dùng bản ", "This is version ") + Updater.version(this) + when (stage) {
+            Updater.Stage.CHECKING -> tr(", đang kiểm tra…", ", checking…")
+            Updater.Stage.CURRENT -> tr(", mới nhất", ", the newest")
+            Updater.Stage.OFFLINE -> tr(", không kiểm tra được, xem lại mạng", ", could not check, look at the network")
+            else -> update?.let { tr(", đã có bản ", ", newest is ") + it.version }.orEmpty()
+        }
+    }
+
+    private fun openLink(url: String) {
+        if (!open(Intent(Intent.ACTION_VIEW, Uri.parse(url)))) toast(tr("Máy không có trình duyệt", "No browser on this phone"))
     }
 
     private fun render(state: Snapshot) {

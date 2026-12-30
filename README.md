@@ -15,9 +15,9 @@ Chọn bản hợp với máy của bạn:
 
 | | Chạy trên | Tải |
 | --- | --- | --- |
-| **Windows** (Rust) | Windows 10 trở lên | [**Tải maplyric.exe**](https://github.com/mhhmaple/MapLyric/releases/tag/Window), rồi xem [hướng dẫn PC](#bản-pc) |
-| **macOS** (Rust) | macOS 11 trở lên | [**Tải MapLyric-macOS.zip**](https://github.com/mhhmaple/MapLyric/releases/tag/macOS), rồi xem [hướng dẫn PC](#bản-pc) |
-| **Android** (Kotlin) | Android 8 trở lên | [**Tải MapLyric.apk**](https://github.com/mhhmaple/MapLyric/releases/tag/Android) (bản 1.6.0), rồi xem [hướng dẫn Android](#bản-android) |
+| **Windows** (Rust) | Windows 10 trở lên | [**Tải maplyric.exe**](https://github.com/mhhmaple/MapLyric/releases/latest), rồi xem [hướng dẫn PC](#bản-pc) |
+| **macOS** (Rust) | macOS 11 trở lên | [**Tải MapLyric-macOS.zip**](https://github.com/mhhmaple/MapLyric/releases/latest), rồi xem [hướng dẫn PC](#bản-pc) |
+| **Android** (Kotlin) | Android 8 trở lên | [**Tải MapLyric.apk**](https://github.com/mhhmaple/MapLyric/releases/latest), rồi xem [hướng dẫn Android](#bản-android) |
 
 MapLyric không cần mật khẩu hay token Discord. Nó nói chuyện với app Discord đang mở trên cùng máy.
 
@@ -33,7 +33,7 @@ Cần có app Discord cho máy tính, đang mở và đã đăng nhập. Discord
 
 ### Cài trên Windows
 
-1. Mở [**trang tải bản Windows**](https://github.com/mhhmaple/MapLyric/releases/tag/Window), bấm **maplyric.exe** ở mục **Assets**.
+1. Mở [**trang tải bản Windows**](https://github.com/mhhmaple/MapLyric/releases/latest), bấm **maplyric.exe** ở mục **Assets**.
 2. Để file ở một thư mục cố định rồi bấm đúp để mở. Windows có thể cảnh báo vì app chưa được ký: bấm **More info**, rồi **Run anyway**.
 3. Muốn app tự mở cùng máy thì vào **Cài đặt**, bật **Tự chạy khi mở máy**.
 
@@ -43,7 +43,7 @@ Cần có app Discord cho máy tính, đang mở và đã đăng nhập. Discord
 
 Cần macOS 11 trở lên, chạy được cả máy chip Apple lẫn Intel.
 
-1. Mở [**trang tải bản macOS**](https://github.com/mhhmaple/MapLyric/releases/tag/macOS), bấm **MapLyric-macOS.zip** ở mục **Assets**, rồi bấm đúp file zip để giải nén.
+1. Mở [**trang tải bản macOS**](https://github.com/mhhmaple/MapLyric/releases/latest), bấm **MapLyric-macOS.zip** ở mục **Assets**, rồi bấm đúp file zip để giải nén.
 2. Kéo **MapLyric** vào thư mục **Applications** (Ứng dụng).
 3. Mở MapLyric. App chưa được Apple xác minh nên lần đầu macOS sẽ chặn: bấm **Done**, vào **System Settings**, **Privacy & Security**, kéo xuống và bấm **Open Anyway**. Nếu máy báo app bị hỏng, chạy lệnh này trong Terminal rồi mở lại:
 
@@ -103,6 +103,12 @@ App nhớ cho từng bài, lần sau tự khớp. App cũng tự chọn bản ly
 > Discord chỉ hiện ảnh có link công khai, nên ảnh chọn từ máy sẽ được đưa lên freeimage.host (dự phòng là catbox.moe, pomf.lain.la, qu.ax) và đi qua wsrv.nl. Ai có link đều xem được và bạn không tự xoá được. Đừng dùng ảnh riêng tư.
 
 **Logo app đang nghe** hiện ở góc ảnh lớn. Có sẵn logo cho Spotify, Apple Music, eSound, YouTube Music, SoundCloud, Deezer, TIDAL và các trình duyệt phổ biến.
+
+### Cập nhật
+
+MapLyric tự kiểm tra bản mới trên GitHub mỗi 6 giờ và báo khi có. App tự cài lúc bạn không phát nhạc và cửa sổ đang đóng, xong sẽ có thông báo. Muốn cài ngay thì bấm **Cập nhật ngay** trong app. Muốn tự quyết định thì tắt **Tự cài bản mới** trong **Cài đặt**.
+
+Trên macOS, sau mỗi lần cập nhật máy có thể hỏi lại quyền điều khiển Spotify hoặc Music, vì app chưa được Apple xác minh.
 
 ### Tự build
 
@@ -185,7 +191,7 @@ Các lệnh trên xoá luôn cài đặt và file `.lrc` của bạn.
 
 ### Cài đặt
 
-1. Trên điện thoại, mở [**trang tải bản Android**](https://github.com/mhhmaple/MapLyric/releases/tag/Android), bấm **MapLyric.apk** ở mục **Assets**, tải xong thì mở file để cài. Nếu máy hỏi, cho phép trình duyệt cài ứng dụng không rõ nguồn gốc. Play Protect có thể cảnh báo vì app không đến từ CH Play.
+1. Trên điện thoại, mở [**trang tải bản Android**](https://github.com/mhhmaple/MapLyric/releases/latest), bấm **MapLyric.apk** ở mục **Assets**, tải xong thì mở file để cài. Nếu máy hỏi, cho phép trình duyệt cài ứng dụng không rõ nguồn gốc. Play Protect có thể cảnh báo vì app không đến từ CH Play.
 2. Mở MapLyric và gạt công tắc trên cùng.
 3. Ở mục **Đọc bài đang phát**, bấm **Cấp quyền**. Android gọi quyền này là "truy cập thông báo". MapLyric chỉ dùng nó để biết bài đang phát, không đọc nội dung thông báo.
 4. Ở mục **Chạy khi tắt màn hình**, bấm **Cho phép**.
@@ -259,12 +265,24 @@ Application ID không phải mật khẩu, để lộ cũng không sao.
 
 Theo thứ tự: file `.lrc` của bạn, bản đã lưu trên máy, rồi [LRCLIB](https://lrclib.net), cuối cùng là NetEase. Các trang này nhận tên bài và nghệ sĩ để tìm. Muốn góp lyric cho bài còn thiếu thì đăng lên LRCLIB.
 
+## Phát hành bản mới
+
+1. Tăng số phiên bản ở `pc/Cargo.toml`, `macos/Cargo.toml` và `android/app/build.gradle.kts` (cả `versionCode`), rồi build ba file `maplyric.exe`, `MapLyric-macOS.zip`, `MapLyric.apk`.
+2. Sửa mục `notes` trong `version.json` thành các thay đổi của bản mới.
+3. Để ba file trong cùng một thư mục rồi chạy `python make-version.py <thư mục đó>`. Lệnh này ghi phiên bản và mã SHA-256 của từng file vào `version.json`.
+4. Tạo release mới, đính kèm đúng ba file đó, giữ nguyên tên.
+5. Đẩy mã nguồn lên nhánh `main`, có cả `version.json`.
+
+App chỉ báo có bản mới khi `version.json` ghi phiên bản cao hơn và trong các release có file đúng mã SHA-256. File sai hoặc cũ thì app bỏ qua.
+
 ## Cấu trúc kho
 
 ```
 pc/         bản Windows, viết bằng Rust
 macos/      bản macOS, viết bằng Rust, cách build ở macos/README.md
 android/    bản Android, viết bằng Kotlin, cách build ở android/README.md
+version.json     phiên bản mới nhất, app đọc file này để biết có bản mới
+make-version.py  cập nhật version.json khi phát hành
 ```
 
 MapLyric là dự án cá nhân, không liên quan đến Discord, Spotify hay Apple.

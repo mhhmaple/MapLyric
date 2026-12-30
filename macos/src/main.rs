@@ -7,10 +7,12 @@ mod crop;
 mod discord;
 mod icons;
 mod lyrics;
+mod notify;
 #[cfg(target_os = "macos")]
 mod mac_tray;
 mod player;
 mod sync;
+mod update;
 mod window;
 
 use discord::{Answer, Connection, Discord, Pace};
@@ -129,7 +131,11 @@ fn activity(t: &Track, start: i64, line: &str, synced: bool, title: &str, name: 
         "details": if line.is_empty() { song.clone() } else { clip(line) },
         "timestamps": {"start": start},
         "assets": {"large_image": large},
-        "buttons": [{"label": format!("Listening to {place}"), "url": url}],
+        // Discord allows two
+        "buttons": [
+            {"label": format!("Listening to {place}"), "url": url},
+            {"label": tr("MapLyric trên GitHub", "MapLyric on GitHub"), "url": update::REPO},
+        ],
     });
     if !line.is_empty() {
         card["state"] = song.into();
@@ -161,6 +167,7 @@ fn main() {
     }
     let _ = fs::create_dir_all(data_dir());
     autostart::refresh();
+    update::watch();
     if show {
         api::open_window();
     }
@@ -168,7 +175,6 @@ fn main() {
     {
         std::thread::spawn(run);
         tray();
-        api::close_window();
     }
     #[cfg(target_os = "macos")]
     {
@@ -196,6 +202,12 @@ fn icon_pixels(size: u32) -> Vec<u8> {
         .unwrap_or_else(|_| vec![255; (size * size * 4) as usize])
 }
 
+/// The thread that `tray` runs on.
+#[cfg(windows)]
+static TRAY_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+#[cfg(windows)]
+static QUIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Windows tray icon. Returns when the user quits.
 #[cfg(windows)]
 fn tray() {
@@ -216,6 +228,7 @@ fn tray() {
         .with_icon(Icon::from_rgba(icon_pixels(32), 32, 32).expect("icon"))
         .build()
         .expect("tray");
+    TRAY_THREAD.store(unsafe { windows::Win32::System::Threading::GetCurrentThreadId() }, Ordering::Relaxed);
 
     let mut message = MSG::default();
     while unsafe { GetMessageW(&mut message, None, 0, 0) }.0 > 0 {
@@ -234,8 +247,17 @@ fn tray() {
             } else if event.id == toggle.id() {
                 api::set_paused(!api::paused());
             } else if event.id == quit.id() {
-                return; // the process exits and Discord clears the activity
+                QUIT.store(true, Ordering::Relaxed);
             }
+        }
+        if QUIT.load(Ordering::Relaxed) {
+            api::close_window();
+            // removing the icon must not keep the program alive
+            std::thread::spawn(|| {
+                sleep(Duration::from_millis(1000));
+                std::process::exit(0);
+            });
+            return; // the process exits and Discord clears the activity
         }
     }
 }
@@ -594,6 +616,9 @@ mod tests {
         let card = activity(&t, 100, "lời", true, "MapLyric", "Mình", "logo", None);
         assert_eq!((&card["details"], &card["state"]), (&json!("lời"), &json!("Bài hát - Ca sĩ")));
         assert_eq!(card["timestamps"], json!({"start": 100, "end": 280}));
+        assert_eq!(card["buttons"][1]["url"], "https://github.com/mhhmaple/MapLyric");
+        let labels = card["buttons"].as_array().unwrap().iter().map(|b| b["label"].as_str().unwrap());
+        assert!(labels.clone().count() == 2 && labels.clone().all(|l| l.len() <= 32));
         let card = activity(&t, 100, "", true, "MapLyric", "Mình", "logo", Some("x"));
         assert_eq!((&card["details"], &card["state"]), (&json!("Bài hát - Ca sĩ"), &json!("🎵 ")));
         assert_eq!(activity(&t, 1, "", false, "m", "n", "logo", None)["state"], Value::Null);

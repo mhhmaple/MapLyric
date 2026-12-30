@@ -1,0 +1,29 @@
+{
+  "notes": {
+    "vi": [
+      "Tự cập nhật và báo khi có bản mới",
+      "Hiệu ứng khi mở app và khi chuyển trang",
+      "Nút GitHub trong app và trên trạng thái Discord"
+    ],
+    "en": [
+      "Updates itself and tells you about new versions",
+      "Animations when the app opens and when you change pages",
+      "GitHub button in the app and on the Discord status"
+    ]
+  },
+  "windows": {
+    "version": "2.0.0",
+    "file": "maplyric.exe",
+    "sha256": "01f822316e4f42545d260758a75d0b258097272893aeb0b523542b201acf1461"
+  },
+  "macos": {
+    "version": "2.0.0",
+    "file": "MapLyric-macOS.zip",
+    "sha256": "2efef86f72a76b8d4517a8b0fd88517d9cc376df519cb1075b0a4361fff3cb6a"
+  },
+  "android": {
+    "version": "2.0.0",
+    "file": "MapLyric.apk",
+    "sha256": "824aa060be77b93f604c697b8d87632c94f6035a92b12df22fb39c712a040c19"
+  }
+}

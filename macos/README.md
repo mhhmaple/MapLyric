@@ -1,6 +1,6 @@
 # MapLyric cho macOS
 
-Mã nguồn bản macOS, viết bằng Rust. Cần macOS 11 trở lên. Chỉ muốn dùng app thì [tải bản dựng sẵn](https://github.com/mhhmaple/MapLyric/releases/tag/macOS), không cần build.
+Mã nguồn bản macOS, viết bằng Rust. Cần macOS 11 trở lên. Chỉ muốn dùng app thì [tải bản dựng sẵn](https://github.com/mhhmaple/MapLyric/releases/latest), không cần build.
 
 ## Build và cài vào máy
 
@@ -21,7 +21,7 @@ MapLyric được cài vào `~/Applications` và tự chạy khi đăng nhập.
 MAPLYRIC_CLIENT_ID=<Application ID> sh package.sh
 ```
 
-Lệnh này tạo `MapLyric-macOS.zip`, chạy được cả máy chip Apple lẫn Intel. Đưa file đó vào release `macOS`, đừng đưa vào mã nguồn. Bỏ `MAPLYRIC_CLIENT_ID` thì app vẫn chạy, nhưng người dùng phải tự nhập Application ID trong **Cài đặt**.
+Lệnh này tạo `MapLyric-macOS.zip`, chạy được cả máy chip Apple lẫn Intel. Đưa file đó vào release, đừng đưa vào mã nguồn, rồi chạy `make-version.py` như hướng dẫn ở [README chính](../README.md#phát-hành-bản-mới) để app của mọi người biết có bản mới. Bỏ `MAPLYRIC_CLIENT_ID` thì app vẫn chạy, nhưng người dùng phải tự nhập Application ID trong **Cài đặt**.
 
 App chỉ được ký tạm (ad-hoc), chưa được Apple xác minh, nên lần đầu mở macOS sẽ chặn. Cách mở nằm trong [README chính](../README.md#cài-trên-macos).
 

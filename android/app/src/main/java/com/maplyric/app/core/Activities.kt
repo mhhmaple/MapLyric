@@ -74,7 +74,9 @@ object Activities {
             activity.put("secrets", JSONObject().put("join", "maplyric-join"))
         } else if (url.length <= 512) {
             val button = JSONObject().put("label", "Listening to ${content.source}".take(32)).put("url", url)
-            activity.put("buttons", JSONArray().put(button))
+            // Discord cho tối đa hai nút
+            val project = JSONObject().put("label", tr("MapLyric trên GitHub", "MapLyric on GitHub")).put("url", Updates.REPO)
+            activity.put("buttons", JSONArray().put(button).put(project))
         }
         return activity
     }
